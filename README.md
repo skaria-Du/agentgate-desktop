@@ -1,0 +1,32 @@
+# AgentGate Desktop
+
+Review an agent's proposed action before it runs. This Windows-first demo uses one action: creating a mock GitHub issue in a local SQLite database.
+
+![AgentGate review window showing a duplicate mock request](docs/approval-demo.png)
+
+## Run
+
+Install Python 3.10+ with Tcl/Tk. On Windows, double-click `START_WINDOWS.bat` or run `py -3 -m agentgate` from this folder. On Linux or macOS, use `python3 -m agentgate` with Tk installed.
+
+The interface is in Simplified Chinese. Click **新建演示请求** to add a request, then review the target, title and body. Approve it once or reject it. Requests expire after 90 seconds. **执行记录与审计** shows what ran. Submit the same content again to see the duplicate warning.
+
+The demo saves the database and theme in the current directory. Pass `--db test.sqlite` to keep a separate run.
+
+## What approval covers
+
+The loopback interface lets the mock agent submit a request and check its status. It has no approval endpoint. The desktop app checks the reviewed request's digest, expiry and status, then writes the mock issue and consumes the approval in one transaction. Warnings never approve or reject on your behalf.
+
+This demo never writes to GitHub or stores real credentials. It does not isolate an agent that can access the same desktop, user files or processes. Use synthetic data only.
+
+## Tests
+
+From the repository root:
+
+```powershell
+py -3 -m unittest discover -s tests -v
+py -3 -m agentgate --demo
+```
+
+Use `python3` instead of `py -3` on Linux or macOS. The CLI demo uses a temporary database. Automated tests were run on Linux; the screenshot is from a Linux/Tk smoke test, not a Windows run.
+
+Design references: [OWASP transaction authorization](https://cheatsheetseries.owasp.org/cheatsheets/Transaction_Authorization_Cheat_Sheet.html), [Clawvisor](https://github.com/clawvisor/clawvisor), [Infisical Agent Vault](https://github.com/infisical/agent-vault), and [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/).
