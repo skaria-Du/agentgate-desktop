@@ -1,0 +1,44 @@
+name: Desktop checks
+
+on:
+  push:
+    branches: [main, ci/windows-linux]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+        python: ['3.10', '3.13']
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Local mock scenarios
+        run: python -m agentgate --demo
+      - name: Windows batch launcher
+        if: runner.os == 'Windows' && matrix.python == '3.13'
+        shell: pwsh
+        working-directory: ${{ runner.temp }}
+        run: |
+          py -3 --version
+          cmd.exe /d /c ('"{0}\START_WINDOWS.bat" --demo < NUL' -f $env:GITHUB_WORKSPACE)
+          exit $LASTEXITCODE
+      - name: Linux desktop smoke test
+        if: runner.os == 'Linux' && matrix.python == '3.13'
+        shell: bash
+        run: xvfb-run -a env PYTHONPATH=. python tests/ui_smoke.py
