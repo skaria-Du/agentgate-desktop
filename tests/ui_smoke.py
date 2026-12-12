@@ -112,6 +112,26 @@ def smoke(screenshots=None, scale=None):
             assert all(copied[k] != old[k] for k in ("id", "nonce", "digest", "expires"))
             assert gate.status("mock-agent", rid)["state"] == "expired"
             assert not desk.copy_retry.winfo_ismapped() and len(gate.issues()) == 1
+            desk.refresh(rid)
+            desk.copy_retry.invoke()
+            root.update()
+            composer = desk.compose_window
+            title = next(w for w in children(composer) if isinstance(w, ttk.Entry))
+            body = next(w for w in children(composer) if isinstance(w, tk.Text))
+            revised_title = "重新送审：更新标题"
+            revised_body = "保留第一行。\n补写的一行。\n"
+            title.delete(0, "end")
+            title.insert(0, revised_title)
+            body.delete("1.0", "end")
+            body.insert("1.0", revised_body)
+            button(composer, "提交待审").invoke()
+            root.update()
+            revised = desk.snapshot
+            assert revised["state"] == "pending"
+            assert (revised["title"], revised["body"]) == (revised_title, revised_body)
+            assert len(gate.issues()) == 1
+            original = next(i for i in gate.inbox() if i["id"] == rid)
+            assert original == old, original
             long_body = ("用于验证滚动和最后一行不会被省略。\n" * 84) + "完整正文终点"
             third = send("/v1/requests", payload("长正文审阅", long_body))[1]["id"]
             desk.refresh(third)
@@ -146,19 +166,23 @@ def smoke(screenshots=None, scale=None):
             root.update()
             assert desk.snapshot["state"] == "denied" and not errors, errors
             assert not desk.copy_retry.winfo_ismapped()
-            desk.refresh(copied["id"])
+            desk.refresh(revised["id"])
             with patch("agentgate.ui.messagebox.askyesno", return_value=True):
                 desk.allow.invoke()
             root.update()
             assert desk.snapshot["state"] == "executed" and len(gate.issues()) == 2
             assert gate.status("mock-agent", rid)["state"] == "expired"
+            assert gate.status("mock-agent", copied["id"])["state"] == "pending"
+            written = next(i for i in gate.issues() if i["id"] == desk.snapshot["issue"])
+            assert (written["title"], written["body"]) == (revised_title, revised_body)
+            assert next(i for i in gate.inbox() if i["id"] == rid) == old
             assert not errors, errors
         finally:
             root.destroy()
             server.shutdown()
             server.server_close()
             gate.close()
-    print("Tk widgets: compose, stable selection, approval, no-default confirm, expiry, narrow layout, advice, three themes and settings persistence passed.")
+    print("Tk widgets: compose, stable selection, approval, no-default confirm, expiry, narrow layout, advice, three themes, settings persistence, and expired request copy/edit passed.")
 
 
 if __name__ == "__main__":
