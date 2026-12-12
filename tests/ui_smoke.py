@@ -70,7 +70,7 @@ def smoke(screenshots=None, scale=None):
             first_request = desk.snapshot
             first = first_request["id"]
             assert "这条 Issue" in desk.details.get("1.0", "end") and gate.issues() == []
-            rid = send("/v1/requests", payload("第二份", "其他请求不能把第一份挤走。"))[1]["id"]
+            rid = send("/v1/requests", payload(first_request["title"], "其他请求不能把第一份挤走。"))[1]["id"]
             desk.refresh()
             root.update()
             assert desk.snapshot["id"] == first and first != rid
@@ -123,12 +123,29 @@ def smoke(screenshots=None, scale=None):
             desk.deny.invoke()
             root.update()
             assert desk.snapshot["state"] == "denied" and not errors, errors
+            button(root, "执行记录与审计").invoke()
+            root.update()
+            audit = next(w for w in root.winfo_children()
+                         if isinstance(w, tk.Toplevel) and w.title() == "执行记录与审计")
+            listing = next(w for w in children(audit) if isinstance(w, ttk.Treeview))
+            details = next(w for w in children(audit) if isinstance(w, tk.Text))
+            for request, result, issue in ((first, "已模拟执行", True),
+                                           (rid, "已过期", False),
+                                           (duplicate, "已拒绝", False)):
+                listing.selection_set(request)
+                root.update()
+                report = details.get("1.0", "end")
+                assert request in report and result in report, report
+                assert ("模拟 Issue #1" in report) == issue, report
+                assert "发起者：mock-agent" in report and "目标：demo/agentgate" in report, report
+                assert details.cget("state") == "disabled"
+            assert not errors, errors
         finally:
             root.destroy()
             server.shutdown()
             server.server_close()
             gate.close()
-    print("Tk widgets: compose, stable selection, approval, no-default confirm, expiry, narrow layout, advice, three themes and settings persistence passed.")
+    print("Tk widgets: compose, stable selection, approval, no-default confirm, expiry, narrow layout, advice, three themes and settings persistence, and audit receipts passed.")
 
 
 if __name__ == "__main__":

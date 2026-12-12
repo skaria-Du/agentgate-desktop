@@ -174,6 +174,28 @@ class Gate:
             raise error
         return result
 
+    def receipt(self, rid):
+        """Read one local audit receipt without changing its request."""
+        with self.lock:
+            rows = self.db.execute("""
+                SELECT r.id, r.agent, r.state, r.snapshot, i.id AS issue,
+                       a.time, a.actor, a.event
+                FROM requests AS r
+                LEFT JOIN issues AS i ON i.request = r.id AND i.id = r.issue
+                LEFT JOIN audit AS a ON a.request = r.id
+                WHERE r.id = ? ORDER BY a.seq
+            """, (rid,)).fetchall()
+        if not rows:
+            raise GateError(404, "not_found")
+        row = rows[0]
+        return {
+            "id": row["id"], "agent": row["agent"], "state": row["state"],
+            "repo": json.loads(row["snapshot"])["repo"],
+            "issue": row["issue"] if row["state"] == "executed" else None,
+            "events": [{"time": e["time"], "actor": e["actor"], "event": e["event"]}
+                       for e in rows if e["event"] is not None],
+        }
+
     def issues(self, repo=REPO):
         if repo != REPO:
             raise GateError(403, "outside_scope")

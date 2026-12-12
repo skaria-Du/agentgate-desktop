@@ -500,13 +500,63 @@ class Desk:
                               mono=True)
 
     def audit_dialog(self):
-        issues = self.gate.issues()
-        issue_lines = [f"#{i['id']}  {i['title']}" for i in issues]
-        report = ["模拟执行结果", *(issue_lines or ["尚未创建任何 Issue"]), "",
-                  "操作历史（最新在前）"]
-        report.extend(f"{datetime.fromtimestamp(e['time']).strftime('%H:%M:%S')}  {e['actor']}  "
-                      f"{EVENTS.get(e['event'], e['event'])}  ·  {e['request'][:8]}" for e in self.gate.audit())
-        self._read_dialog("执行记录与审计", "这是本机模拟记录，不是 GitHub 上的操作历史。", "\n".join(report))
+        d = self.popup("执行记录与审计", "720x575")
+        d.minsize(500, 450)
+        p = tk.Frame(d, bg=self.colors["paper"])
+        p.pack(fill="both", expand=True, padx=18, pady=13)
+        self.label(p, "执行记录与审计", size=20, weight="bold").pack(fill="x")
+        self.label(p, "选择请求查看本机模拟回执，不会修改请求。",
+                   fg=self.colors["muted"]).pack(fill="x", pady=(2, 8))
+        listing = tk.Frame(p, bg=self.colors["nav"])
+        listing.pack(fill="x")
+        tree = ttk.Treeview(listing, show="tree", style="Gate.Treeview", height=4,
+                            selectmode="browse", takefocus=True)
+        tree.column("#0", minwidth=280, stretch=True)
+        tree.pack(side="left", fill="x", expand=True)
+        self.scroll_if_needed(tree, listing, sidebar=True)
+        footer = tk.Frame(p, bg=self.colors["paper"])
+        footer.pack(side="bottom", fill="x", pady=(8, 0))
+        self.button(footer, "关闭", d.destroy).pack(side="right")
+        body = tk.Frame(p, bg=self.colors["paper"])
+        body.pack(fill="both", expand=True, pady=(8, 0))
+        details = self.text_area(body, background=self.colors["tint"])
+        details.pack(side="left", fill="both", expand=True)
+        self.scroll_if_needed(details, body)
+
+        def timestamp(value):
+            return datetime.fromtimestamp(value).astimezone().isoformat(sep=" ", timespec="seconds")
+
+        def display():
+            selected = tree.selection()
+            report = ["尚无请求记录。"]
+            if selected:
+                receipt = self.gate.receipt(selected[0])
+                report = [
+                    f"请求 ID：{receipt['id']}", f"发起者：{receipt['agent']}",
+                    f"目标：{receipt['repo']}", f"结果：{STATES[receipt['state']][0]}",
+                ]
+                if receipt["issue"] is not None:
+                    report.append(f"模拟 Issue #{receipt['issue']}")
+                report.extend(["", "请求时间线（本地时间）"])
+                report.extend(f"{timestamp(e['time'])} · {e['actor']} · {EVENTS.get(e['event'], e['event'])}"
+                              for e in receipt["events"])
+            details.configure(state="normal")
+            details.delete("1.0", "end")
+            details.insert("1.0", "\n".join(report))
+            details.configure(state="disabled")
+
+        for event in self.gate.audit():
+            rid = event["request"]
+            if not tree.exists(rid):
+                label = EVENTS.get(event["event"], event["event"])
+                tree.insert("", "end", iid=rid, text=f"{timestamp(event['time'])} · {label} · {rid[:8]}")
+        tree.bind("<<TreeviewSelect>>", lambda _event: display())
+        rows = tree.get_children()
+        if rows:
+            tree.selection_set(rows[0])
+            tree.focus(rows[0])
+        display()
+        tree.focus_set()
 
 
 def run(db):

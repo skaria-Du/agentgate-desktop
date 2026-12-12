@@ -8,7 +8,7 @@ Review an agent's proposed action before it runs. This Windows-first demo uses o
 
 Install Python 3.10+ with Tcl/Tk. On Windows, double-click `START_WINDOWS.bat` or run `py -3 -m agentgate` from this folder. On Linux or macOS, use `python3 -m agentgate` with Tk installed.
 
-The interface is in Simplified Chinese. Click **新建演示请求** to add a request, then review the target, title and body. Approve it once or reject it. Requests expire after 90 seconds. **执行记录与审计** shows what ran. Submit the same content again to see the duplicate warning.
+The interface is in Simplified Chinese. Click **新建演示请求** to add a request, then review the target, title and body. Approve it once or reject it. Requests expire after 90 seconds. **执行记录与审计** lists requests from recent audit events. Select a row to see the full request ID, its timeline and outcome. Only an executed request with a matching mock issue shows its issue number. Submit the same content again to see the duplicate warning.
 
 The demo saves the database and theme in the current directory. Pass `--db test.sqlite` to keep a separate run.
 
