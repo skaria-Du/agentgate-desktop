@@ -70,7 +70,7 @@ def smoke(screenshots=None, scale=None):
             first_request = desk.snapshot
             first = first_request["id"]
             assert "这条 Issue" in desk.details.get("1.0", "end") and gate.issues() == []
-            rid = send("/v1/requests", payload("第二份", "其他请求不能把第一份挤走。"))[1]["id"]
+            rid = send("/v1/requests", payload("第二份", "其他请求不能把第一份挤走。\n第二行。\n"))[1]["id"]
             desk.refresh()
             root.update()
             assert desk.snapshot["id"] == first and first != rid
@@ -84,12 +84,34 @@ def smoke(screenshots=None, scale=None):
             assert desk.snapshot["state"] == "executed" and len(gate.issues()) == 1
             desk.queue.selection_set(rid)
             root.update()
-            assert desk.details.get("1.0", "end").strip().endswith("其他请求不能把第一份挤走。")
+            assert "其他请求不能把第一份挤走。\n第二行。\n" in desk.details.get("1.0", "end-1c")
             now[0] += TTL
             desk.tick()
             root.update()
             assert desk.snapshot["id"] == rid and desk.snapshot["state"] == "expired"
             assert desk.allow.instate(["disabled"]) and desk.deny.instate(["disabled"])
+            old = desk.snapshot
+            assert desk.copy_retry.winfo_ismapped()
+            audit_before_copy = gate.audit()
+            desk.copy_retry.invoke()
+            root.update()
+            button(desk.compose_window, "取消").invoke()
+            root.update()
+            assert gate.audit() == audit_before_copy
+            desk.copy_retry.invoke()
+            root.update()
+            composer = desk.compose_window
+            title = next(w for w in children(composer) if isinstance(w, ttk.Entry))
+            body = next(w for w in children(composer) if isinstance(w, tk.Text))
+            assert title.get() == old["title"]
+            assert body.get("1.0", "end-1c") == old["body"] and old["body"].endswith("\n")
+            button(composer, "提交待审").invoke()
+            root.update()
+            copied = desk.snapshot
+            assert copied["state"] == "pending" and copied["body"] == old["body"]
+            assert all(copied[k] != old[k] for k in ("id", "nonce", "digest", "expires"))
+            assert gate.status("mock-agent", rid)["state"] == "expired"
+            assert not desk.copy_retry.winfo_ismapped() and len(gate.issues()) == 1
             long_body = ("用于验证滚动和最后一行不会被省略。\n" * 84) + "完整正文终点"
             third = send("/v1/requests", payload("长正文审阅", long_body))[1]["id"]
             desk.refresh(third)
@@ -123,6 +145,14 @@ def smoke(screenshots=None, scale=None):
             desk.deny.invoke()
             root.update()
             assert desk.snapshot["state"] == "denied" and not errors, errors
+            assert not desk.copy_retry.winfo_ismapped()
+            desk.refresh(copied["id"])
+            with patch("agentgate.ui.messagebox.askyesno", return_value=True):
+                desk.allow.invoke()
+            root.update()
+            assert desk.snapshot["state"] == "executed" and len(gate.issues()) == 2
+            assert gate.status("mock-agent", rid)["state"] == "expired"
+            assert not errors, errors
         finally:
             root.destroy()
             server.shutdown()

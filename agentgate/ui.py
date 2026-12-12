@@ -202,6 +202,7 @@ class Desk:
         self.metadata_btn.pack(side="left")
         self.clock_label = self.label(actionbar, size=10, fg=colors["muted"])
         self.clock_label.pack(side="left", padx=8)
+        self.copy_retry = self.button(actionbar, "复制为新请求", self.copy_expired)
 
         summary = tk.Frame(card, bg=colors["paper"])
         summary.pack(fill="x", padx=25, pady=(11, 8))
@@ -330,6 +331,10 @@ class Desk:
         for b in (self.allow, self.deny):
             b.configure(state="normal" if state == "pending" else "disabled")
         self.metadata_btn.configure(state="normal" if self.snapshot else "disabled")
+        if self.can_copy_expired() and not self.copy_retry.winfo_manager():
+            self.copy_retry.pack(side="left", padx=(0, 5))
+        elif not self.can_copy_expired() and self.copy_retry.winfo_manager():
+            self.copy_retry.pack_forget()
 
     def tick(self):
         item = self.snapshot
@@ -375,23 +380,33 @@ class Desk:
         d.bind("<Escape>", lambda _event: d.destroy())
         return d
 
-    def compose(self):
+    def can_copy_expired(self):
+        item = self.snapshot
+        return bool(item and item["state"] == "expired" and item["agent"] == "mock-agent")
+
+    def copy_expired(self):
+        if self.can_copy_expired():
+            self.compose((self.snapshot["title"], self.snapshot["body"]))
+
+    def compose(self, copied=None):
         if self.compose_window is not None and self.compose_window.winfo_exists():
             self.compose_window.lift()
             return
-        d = self.popup("新建演示请求", "650x435")
+        heading = "复制为新请求" if copied else "新建演示请求"
+        d = self.popup(heading, "650x465" if copied else "650x435")
         self.compose_window = d
         p = tk.Frame(d, bg=self.colors["paper"])
         p.pack(fill="both", expand=True, padx=21, pady=15)
-        self.label(p, "新建演示请求", size=20, weight="bold").pack(fill="x")
-        self.label(p, f"模拟 Agent  →  {REPO}", fg=self.colors["muted"]).pack(fill="x", pady=(1, 14))
+        self.label(p, heading, size=20, weight="bold").pack(fill="x")
+        subtitle = "旧请求保持过期。提交后是新请求，必须重新审批。" if copied else f"模拟 Agent  →  {REPO}"
+        self.label(p, subtitle, fg=self.colors["muted"]).pack(fill="x", pady=(1, 14))
         self.label(p, "标题", weight="bold").pack(fill="x")
         title = ttk.Entry(p, style="Gate.TEntry", font=(self.family, 11))
-        title.insert(0, "给 README 增加单次审批示例")
+        title.insert(0, copied[0] if copied else "给 README 增加单次审批示例")
         title.pack(fill="x", pady=(1, 10))
         self.label(p, "正文", weight="bold").pack(fill="x")
         body = self.text_area(p, height=5, background=self.colors["tint"])
-        body.insert("1.0", "说明 Agent 需要审批的情况。\n这条 Issue 只会写入本地模拟库。")
+        body.insert("1.0", copied[1] if copied else "说明 Agent 需要审批的情况。\n这条 Issue 只会写入本地模拟库。")
         body.pack(fill="both", expand=True, pady=(1, 9))
         row = tk.Frame(p, bg=self.colors["paper"])
         row.pack(fill="x")
