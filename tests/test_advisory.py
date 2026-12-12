@@ -31,10 +31,12 @@ class AdvisoryTest(unittest.TestCase):
         item = sample(id="aaaaaaaa-current")
         recent = sample(id="aaaaaaaa-prior", state="executed", expires=149, body="recent")
         earlier = sample(id="earlier", state="denied", expires=147, body="earlier")
-        history = [item, recent | {"agent": "other"}, recent | {"repo": "other"},
-                   recent | {"op": "other"}, recent | {"state": "pending"},
-                   recent | {"state": "expired"}, recent, earlier]
-        self.assertEqual(assessment(item, history, 100)[3]["id"], recent["id"])
+        history = [item, recent | {"id": "other-agent", "agent": "other"},
+                   recent | {"id": "other-repo", "repo": "other"},
+                   recent | {"id": "other-op", "op": "other"},
+                   recent | {"id": "open", "state": "pending"},
+                   recent | {"id": "timed-out", "state": "expired"}, recent, earlier]
+        self.assertIs(assessment(item, history, 100)[3], recent)
         duplicate = earlier | {"body": item["body"]}
         verdict, _, _, prior = assessment(item, history + [duplicate], 100)
         self.assertEqual((verdict, prior), ("reject", None))

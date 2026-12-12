@@ -141,9 +141,24 @@ def smoke(screenshots=None, scale=None):
             root.update()
             assert desk.snapshot["id"] == revised and desk.snapshot["digest"] == expected_digest
             assert gate.audit() == before and len(gate.issues()) == 1
+            desk.compare.invoke()
+            root.update()
+            still_open = desk.compare_window
+            desk.compare.invoke()
+            assert desk.compare_window is still_open
+            desk.queue.selection_set(first)
+            root.update()
+            assert not still_open.winfo_exists() and desk.snapshot["id"] == first
+            desk.queue.selection_set(revised)
+            root.update()
+            desk.compare.invoke()
+            root.update()
+            before_expiry = desk.compare_window
+            assert before_expiry.winfo_exists()
             now[0] += TTL
             desk.tick()
             root.update()
+            assert not before_expiry.winfo_exists()
             assert not desk.compare.winfo_ismapped() and desk.allow.instate(["disabled"])
             assert not errors, errors
         finally:

@@ -60,6 +60,7 @@ class Desk:
         self.ids = ()
         self.visible_state = None
         self.compose_window = None
+        self.compare_window = None
         self.status = tk.StringVar(value="等待请求。不会自动审批。")
         self._layout()
         self.refresh()
@@ -280,6 +281,7 @@ class Desk:
         if old and item and all(old[key] == item[key] for key in ("id", "digest", "state")):
             self.update_advice()
             return
+        self.dismiss_compare()
         self.visible_state = None
         self.details.configure(state="normal")
         self.details.delete("1.0", "end")
@@ -324,6 +326,11 @@ class Desk:
                              style="Plain.TButton" if reject else "Allow.TButton")
         self.deny.configure(style="Allow.TButton" if reject else "Plain.TButton")
 
+    def dismiss_compare(self):
+        if self.compare_window is not None and self.compare_window.winfo_exists():
+            self.compare_window.destroy()
+        self.compare_window = None
+
     def compare_body(self):
         current = self.snapshot
         if not current:
@@ -331,9 +338,12 @@ class Desk:
         _, _, _, prior = assessment(current, self.items.values(), self.gate.clock())
         if prior is None:
             return
+        if self.compare_window is not None and self.compare_window.winfo_exists():
+            self.compare_window.lift()
+            return
         report = f"旧请求：{prior['id']}\n新请求：{current['id']}\n\n"
-        self._read_dialog("正文改动", "仅供核对；原正文和授权状态不变。",
-                          report + body_diff(prior["body"], current["body"]), mono=True)
+        self.compare_window = self._read_dialog("正文改动", "仅供核对；原正文和授权状态不变。",
+                                               report + body_diff(prior["body"], current["body"]), mono=True)
 
     def _update_state(self):
         view = receipt_state(self.snapshot, self.gate.clock())
@@ -477,6 +487,7 @@ class Desk:
         if name not in PALETTES or self.theme == name:
             return
         selected = self.snapshot["id"] if self.snapshot else None
+        self.dismiss_compare()
         for child in self.root.winfo_children():
             child.destroy()
         self.compose_window = None
@@ -506,6 +517,7 @@ class Desk:
         t.insert("1.0", content)
         t.configure(state="disabled")
         t.focus_set()
+        return d
 
     def ticket(self):
         i = self.snapshot
