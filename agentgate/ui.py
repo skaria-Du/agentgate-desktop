@@ -4,7 +4,7 @@ import math
 import tkinter as tk
 from tkinter import font, messagebox, ttk
 
-from .advisory import recommend
+from .advisory import assessment, body_diff, recommend
 from .api import call, start
 from .appearance import DEFAULT, PALETTES, STYLES, get_theme, save_theme
 from .core import Gate, GateError, REPO
@@ -223,6 +223,7 @@ class Desk:
         self.advice_heading.pack(fill="x", padx=10, pady=(6, 1))
         self.advice_reason = self.label(self.advice, size=10)
         self.advice_reason.pack(fill="x", padx=10, pady=(0, 6))
+        self.compare = self.button(self.advice, "查看正文改动", self.compare_body)
         self.advice.bind("<Configure>", lambda e: self.advice_reason.configure(wraplength=max(100, e.width - 20)))
         body_panel = tk.Frame(card, bg=colors["paper"])
         body_panel.pack(expand=True, fill="both", padx=19)
@@ -304,8 +305,9 @@ class Desk:
     def update_advice(self):
         colors = self.colors
         reject = False
+        prior = None
         if self.snapshot:
-            kind, title, reason = recommend(self.snapshot, self.items.values(), self.gate.clock())
+            kind, title, reason, prior = assessment(self.snapshot, self.items.values(), self.gate.clock())
             reject = kind == "reject"
         else:
             title = "审批建议"
@@ -314,9 +316,24 @@ class Desk:
         self.advice.configure(bg=bg)
         self.advice_heading.configure(text=title, bg=bg, fg=fg)
         self.advice_reason.configure(text=reason, bg=bg, fg=fg)
+        if prior and not self.compare.winfo_manager():
+            self.compare.pack(anchor="w", padx=10, pady=(0, 6))
+        elif not prior and self.compare.winfo_manager():
+            self.compare.pack_forget()
         self.allow.configure(text="仍允许一次" if reject else "允许这一次",
                              style="Plain.TButton" if reject else "Allow.TButton")
         self.deny.configure(style="Allow.TButton" if reject else "Plain.TButton")
+
+    def compare_body(self):
+        current = self.snapshot
+        if not current:
+            return
+        _, _, _, prior = assessment(current, self.items.values(), self.gate.clock())
+        if prior is None:
+            return
+        report = f"旧请求：{prior['id']}\n新请求：{current['id']}\n\n"
+        self._read_dialog("正文改动", "仅供核对；原正文和授权状态不变。",
+                          report + body_diff(prior["body"], current["body"]), mono=True)
 
     def _update_state(self):
         view = receipt_state(self.snapshot, self.gate.clock())

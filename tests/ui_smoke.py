@@ -123,6 +123,29 @@ def smoke(screenshots=None, scale=None):
             desk.deny.invoke()
             root.update()
             assert desk.snapshot["state"] == "denied" and not errors, errors
+            revised = send("/v1/requests", payload(first_request["title"], first_request["body"] + "\n"))[1]["id"]
+            desk.refresh(revised)
+            root.update()
+            before = gate.audit()
+            expected_digest = desk.snapshot["digest"]
+            assert desk.compare.winfo_ismapped()
+            desk.compare.invoke()
+            root.update()
+            compare = next(w for w in root.winfo_children()
+                           if isinstance(w, tk.Toplevel) and w.title() == "正文改动")
+            view = next(w for w in children(compare) if isinstance(w, tk.Text))
+            diff = view.get("1.0", "end")
+            assert all(part in diff for part in (duplicate, revised, "U+000A")), diff
+            assert view.cget("state") == "disabled"
+            button(compare, "关闭").invoke()
+            root.update()
+            assert desk.snapshot["id"] == revised and desk.snapshot["digest"] == expected_digest
+            assert gate.audit() == before and len(gate.issues()) == 1
+            now[0] += TTL
+            desk.tick()
+            root.update()
+            assert not desk.compare.winfo_ismapped() and desk.allow.instate(["disabled"])
+            assert not errors, errors
         finally:
             root.destroy()
             server.shutdown()
