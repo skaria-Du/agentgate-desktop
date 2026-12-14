@@ -63,6 +63,7 @@ def smoke(screenshots=None, scale=None):
                       for w in expected_onscreen if w.winfo_width() <= 30 or not w.winfo_ismapped()]
             assert not hidden, hidden
             assert desk.allow.instate(["disabled"])
+            assert desk.request_audit_btn.instate(["disabled"])
             button(root, "＋ 新建演示请求").invoke()
             root.update()
             button(desk.compose_window, "提交待审").invoke()
@@ -90,6 +91,14 @@ def smoke(screenshots=None, scale=None):
             root.update()
             assert desk.snapshot["id"] == rid and desk.snapshot["state"] == "expired"
             assert desk.allow.instate(["disabled"]) and desk.deny.instate(["disabled"])
+            desk.request_audit_btn.invoke()
+            root.update()
+            audit_window = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
+            audit_text = next(w for w in children(audit_window) if isinstance(w, tk.Text)).get("1.0", "end")
+            assert rid in audit_text and first not in audit_text
+            assert 0 <= audit_text.find("提交了请求") < audit_text.find("请求已过期")
+            assert "创建模拟 Issue" not in audit_text
+            button(audit_window, "关闭").invoke()
             long_body = ("用于验证滚动和最后一行不会被省略。\n" * 84) + "完整正文终点"
             third = send("/v1/requests", payload("长正文审阅", long_body))[1]["id"]
             desk.refresh(third)

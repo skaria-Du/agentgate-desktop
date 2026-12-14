@@ -182,8 +182,15 @@ class Gate:
                 "SELECT id, repo, title, body FROM issues WHERE repo=? ORDER BY id DESC LIMIT 50", (repo,)
             ).fetchall()]
 
-    def audit(self):
+    def audit(self, request_id=None):
         with self.lock:
-            return [dict(r) for r in self.db.execute(
-                "SELECT time,actor,event,request FROM audit ORDER BY seq DESC LIMIT 50"
-            ).fetchall()]
+            if request_id is None:
+                rows = self.db.execute(
+                    "SELECT time,actor,event,request FROM audit ORDER BY seq DESC LIMIT 50"
+                )
+            else:
+                rows = self.db.execute(
+                    "SELECT time,actor,event,request FROM audit WHERE request=? ORDER BY seq",
+                    (request_id,),
+                )
+            return [dict(row) for row in rows]

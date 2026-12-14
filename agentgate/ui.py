@@ -155,6 +155,8 @@ class Desk:
         bottom = tk.Frame(sidebar, bg=colors["nav"])
         bottom.pack(side="bottom", fill="x", padx=17, pady=18)
         self.button(bottom, "设置 · 外观", self.settings).pack(fill="x", pady=(0, 7))
+        self.request_audit_btn = self.button(bottom, "查看所选请求的审计", self.request_audit_dialog)
+        self.request_audit_btn.pack(fill="x", pady=(0, 7))
         self.button(bottom, "执行记录与审计", self.audit_dialog).pack(fill="x")
         self.label(bottom, "仅写入本机模拟数据库", size=9, bg=colors["nav"], fg=colors["nav_mute"]).pack(fill="x", pady=(9, 0))
 
@@ -329,7 +331,9 @@ class Desk:
         self.clock_label.configure(text=f"{seconds} 秒有效" if state == "pending" else "")
         for b in (self.allow, self.deny):
             b.configure(state="normal" if state == "pending" else "disabled")
-        self.metadata_btn.configure(state="normal" if self.snapshot else "disabled")
+        selected_state = "normal" if self.snapshot else "disabled"
+        self.metadata_btn.configure(state=selected_state)
+        self.request_audit_btn.configure(state=selected_state)
 
     def tick(self):
         item = self.snapshot
@@ -498,6 +502,18 @@ class Desk:
                               f"Request: {i['id']}\nSHA-256: {i['digest']}\n"
                               f"Expires: {datetime.fromtimestamp(i['expires']).isoformat(sep=' ', timespec='seconds')}",
                               mono=True)
+
+    def request_audit_dialog(self):
+        if self.snapshot is None:
+            return
+        rid = self.snapshot["id"]
+        events = [
+            f"{datetime.fromtimestamp(event['time']):%Y-%m-%d %H:%M:%S}  ·  {event['actor']}  ·  "
+            f"{EVENTS.get(event['event'], event['event'])}"
+            for event in self.gate.audit(rid)
+        ]
+        report = "\n".join([f"请求 ID：{rid}", "", *(events or ["没有审计记录"])])
+        self._read_dialog("单条请求审计", "仅显示这一条请求的本机记录，从提交到处理，打开时取样。", report)
 
     def audit_dialog(self):
         issues = self.gate.issues()
