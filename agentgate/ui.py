@@ -4,7 +4,7 @@ import math
 import tkinter as tk
 from tkinter import font, messagebox, ttk
 
-from .advisory import recommend
+from .advisory import assessment, body_diff, recommend
 from .api import call, start
 from .appearance import DEFAULT, PALETTES, STYLES, get_theme, save_theme
 from .core import Gate, GateError, REPO
@@ -60,6 +60,7 @@ class Desk:
         self.ids = ()
         self.visible_state = None
         self.compose_window = None
+        self.compare_window = None
         self.status = tk.StringVar(value="等待请求。不会自动审批。")
         self._layout()
         self.refresh()
@@ -155,6 +156,8 @@ class Desk:
         bottom = tk.Frame(sidebar, bg=colors["nav"])
         bottom.pack(side="bottom", fill="x", padx=17, pady=18)
         self.button(bottom, "设置 · 外观", self.settings).pack(fill="x", pady=(0, 7))
+        self.request_audit_btn = self.button(bottom, "查看所选请求的审计", self.request_audit_dialog)
+        self.request_audit_btn.pack(fill="x", pady=(0, 7))
         self.button(bottom, "执行记录与审计", self.audit_dialog).pack(fill="x")
         self.label(bottom, "仅写入本机模拟数据库", size=9, bg=colors["nav"], fg=colors["nav_mute"]).pack(fill="x", pady=(9, 0))
 
@@ -202,6 +205,7 @@ class Desk:
         self.metadata_btn.pack(side="left")
         self.clock_label = self.label(actionbar, size=10, fg=colors["muted"])
         self.clock_label.pack(side="left", padx=8)
+        self.copy_retry = self.button(actionbar, "复制为新请求", self.copy_expired)
 
         summary = tk.Frame(card, bg=colors["paper"])
         summary.pack(fill="x", padx=25, pady=(11, 8))
@@ -223,6 +227,7 @@ class Desk:
         self.advice_heading.pack(fill="x", padx=10, pady=(6, 1))
         self.advice_reason = self.label(self.advice, size=10)
         self.advice_reason.pack(fill="x", padx=10, pady=(0, 6))
+        self.compare = self.button(self.advice, "查看正文改动", self.compare_body)
         self.advice.bind("<Configure>", lambda e: self.advice_reason.configure(wraplength=max(100, e.width - 20)))
         body_panel = tk.Frame(card, bg=colors["paper"])
         body_panel.pack(expand=True, fill="both", padx=19)
@@ -279,6 +284,7 @@ class Desk:
         if old and item and all(old[key] == item[key] for key in ("id", "digest", "state")):
             self.update_advice()
             return
+        self.dismiss_compare()
         self.visible_state = None
         self.details.configure(state="normal")
         self.details.delete("1.0", "end")
@@ -304,8 +310,9 @@ class Desk:
     def update_advice(self):
         colors = self.colors
         reject = False
+        prior = None
         if self.snapshot:
-            kind, title, reason = recommend(self.snapshot, self.items.values(), self.gate.clock())
+            kind, title, reason, prior = assessment(self.snapshot, self.items.values(), self.gate.clock())
             reject = kind == "reject"
         else:
             title = "审批建议"
@@ -314,9 +321,32 @@ class Desk:
         self.advice.configure(bg=bg)
         self.advice_heading.configure(text=title, bg=bg, fg=fg)
         self.advice_reason.configure(text=reason, bg=bg, fg=fg)
+        if prior and not self.compare.winfo_manager():
+            self.compare.pack(anchor="w", padx=10, pady=(0, 6))
+        elif not prior and self.compare.winfo_manager():
+            self.compare.pack_forget()
         self.allow.configure(text="仍允许一次" if reject else "允许这一次",
                              style="Plain.TButton" if reject else "Allow.TButton")
         self.deny.configure(style="Allow.TButton" if reject else "Plain.TButton")
+
+    def dismiss_compare(self):
+        if self.compare_window is not None and self.compare_window.winfo_exists():
+            self.compare_window.destroy()
+        self.compare_window = None
+
+    def compare_body(self):
+        current = self.snapshot
+        if not current:
+            return
+        _, _, _, prior = assessment(current, self.items.values(), self.gate.clock())
+        if prior is None:
+            return
+        if self.compare_window is not None and self.compare_window.winfo_exists():
+            self.compare_window.lift()
+            return
+        report = f"旧请求：{prior['id']}\n新请求：{current['id']}\n\n"
+        self.compare_window = self._read_dialog("正文改动", "仅供核对；原正文和授权状态不变。",
+                                               report + body_diff(prior["body"], current["body"]), mono=True)
 
     def _update_state(self):
         view = receipt_state(self.snapshot, self.gate.clock())
@@ -329,7 +359,13 @@ class Desk:
         self.clock_label.configure(text=f"{seconds} 秒有效" if state == "pending" else "")
         for b in (self.allow, self.deny):
             b.configure(state="normal" if state == "pending" else "disabled")
-        self.metadata_btn.configure(state="normal" if self.snapshot else "disabled")
+        selected_state = "normal" if self.snapshot else "disabled"
+        self.metadata_btn.configure(state=selected_state)
+        self.request_audit_btn.configure(state=selected_state)
+        if self.can_copy_expired() and not self.copy_retry.winfo_manager():
+            self.copy_retry.pack(side="left", padx=(0, 5))
+        elif not self.can_copy_expired() and self.copy_retry.winfo_manager():
+            self.copy_retry.pack_forget()
 
     def tick(self):
         item = self.snapshot
@@ -375,23 +411,33 @@ class Desk:
         d.bind("<Escape>", lambda _event: d.destroy())
         return d
 
-    def compose(self):
+    def can_copy_expired(self):
+        item = self.snapshot
+        return bool(item and item["state"] == "expired" and item["agent"] == "mock-agent")
+
+    def copy_expired(self):
+        if self.can_copy_expired():
+            self.compose((self.snapshot["title"], self.snapshot["body"]))
+
+    def compose(self, copied=None):
         if self.compose_window is not None and self.compose_window.winfo_exists():
             self.compose_window.lift()
             return
-        d = self.popup("新建演示请求", "650x435")
+        heading = "复制为新请求" if copied else "新建演示请求"
+        d = self.popup(heading, "650x465" if copied else "650x435")
         self.compose_window = d
         p = tk.Frame(d, bg=self.colors["paper"])
         p.pack(fill="both", expand=True, padx=21, pady=15)
-        self.label(p, "新建演示请求", size=20, weight="bold").pack(fill="x")
-        self.label(p, f"模拟 Agent  →  {REPO}", fg=self.colors["muted"]).pack(fill="x", pady=(1, 14))
+        self.label(p, heading, size=20, weight="bold").pack(fill="x")
+        subtitle = "旧请求保持过期。提交后是新请求，必须重新审批。" if copied else f"模拟 Agent  →  {REPO}"
+        self.label(p, subtitle, fg=self.colors["muted"]).pack(fill="x", pady=(1, 14))
         self.label(p, "标题", weight="bold").pack(fill="x")
         title = ttk.Entry(p, style="Gate.TEntry", font=(self.family, 11))
-        title.insert(0, "给 README 增加单次审批示例")
+        title.insert(0, copied[0] if copied else "给 README 增加单次审批示例")
         title.pack(fill="x", pady=(1, 10))
         self.label(p, "正文", weight="bold").pack(fill="x")
         body = self.text_area(p, height=5, background=self.colors["tint"])
-        body.insert("1.0", "说明 Agent 需要审批的情况。\n这条 Issue 只会写入本地模拟库。")
+        body.insert("1.0", copied[1] if copied else "说明 Agent 需要审批的情况。\n这条 Issue 只会写入本地模拟库。")
         body.pack(fill="both", expand=True, pady=(1, 9))
         row = tk.Frame(p, bg=self.colors["paper"])
         row.pack(fill="x")
@@ -460,6 +506,7 @@ class Desk:
         if name not in PALETTES or self.theme == name:
             return
         selected = self.snapshot["id"] if self.snapshot else None
+        self.dismiss_compare()
         for child in self.root.winfo_children():
             child.destroy()
         self.compose_window = None
@@ -489,6 +536,7 @@ class Desk:
         t.insert("1.0", content)
         t.configure(state="disabled")
         t.focus_set()
+        return d
 
     def ticket(self):
         i = self.snapshot
@@ -499,14 +547,76 @@ class Desk:
                               f"Expires: {datetime.fromtimestamp(i['expires']).isoformat(sep=' ', timespec='seconds')}",
                               mono=True)
 
+    def request_audit_dialog(self):
+        if self.snapshot is None:
+            return
+        rid = self.snapshot["id"]
+        events = [
+            f"{datetime.fromtimestamp(event['time']):%Y-%m-%d %H:%M:%S}  ·  {event['actor']}  ·  "
+            f"{EVENTS.get(event['event'], event['event'])}"
+            for event in self.gate.audit(rid)
+        ]
+        report = "\n".join([f"请求 ID：{rid}", "", *(events or ["没有审计记录"])])
+        self._read_dialog("单条请求审计", "仅显示这一条请求的本机记录，从提交到处理，打开时取样。", report)
+
     def audit_dialog(self):
-        issues = self.gate.issues()
-        issue_lines = [f"#{i['id']}  {i['title']}" for i in issues]
-        report = ["模拟执行结果", *(issue_lines or ["尚未创建任何 Issue"]), "",
-                  "操作历史（最新在前）"]
-        report.extend(f"{datetime.fromtimestamp(e['time']).strftime('%H:%M:%S')}  {e['actor']}  "
-                      f"{EVENTS.get(e['event'], e['event'])}  ·  {e['request'][:8]}" for e in self.gate.audit())
-        self._read_dialog("执行记录与审计", "这是本机模拟记录，不是 GitHub 上的操作历史。", "\n".join(report))
+        d = self.popup("执行记录与审计", "720x575")
+        d.minsize(500, 450)
+        p = tk.Frame(d, bg=self.colors["paper"])
+        p.pack(fill="both", expand=True, padx=18, pady=13)
+        self.label(p, "执行记录与审计", size=20, weight="bold").pack(fill="x")
+        self.label(p, "选择请求查看本机模拟回执，不会修改请求。",
+                   fg=self.colors["muted"]).pack(fill="x", pady=(2, 8))
+        listing = tk.Frame(p, bg=self.colors["nav"])
+        listing.pack(fill="x")
+        tree = ttk.Treeview(listing, show="tree", style="Gate.Treeview", height=4,
+                            selectmode="browse", takefocus=True)
+        tree.column("#0", minwidth=280, stretch=True)
+        tree.pack(side="left", fill="x", expand=True)
+        self.scroll_if_needed(tree, listing, sidebar=True)
+        footer = tk.Frame(p, bg=self.colors["paper"])
+        footer.pack(side="bottom", fill="x", pady=(8, 0))
+        self.button(footer, "关闭", d.destroy).pack(side="right")
+        body = tk.Frame(p, bg=self.colors["paper"])
+        body.pack(fill="both", expand=True, pady=(8, 0))
+        details = self.text_area(body, background=self.colors["tint"])
+        details.pack(side="left", fill="both", expand=True)
+        self.scroll_if_needed(details, body)
+
+        def timestamp(value):
+            return datetime.fromtimestamp(value).astimezone().isoformat(sep=" ", timespec="seconds")
+
+        def display():
+            selected = tree.selection()
+            report = ["尚无请求记录。"]
+            if selected:
+                receipt = self.gate.receipt(selected[0])
+                report = [
+                    f"请求 ID：{receipt['id']}", f"发起者：{receipt['agent']}",
+                    f"目标：{receipt['repo']}", f"结果：{STATES[receipt['state']][0]}",
+                ]
+                if receipt["issue"] is not None:
+                    report.append(f"模拟 Issue #{receipt['issue']}")
+                report.extend(["", "请求时间线（本地时间）"])
+                report.extend(f"{timestamp(e['time'])} · {e['actor']} · {EVENTS.get(e['event'], e['event'])}"
+                              for e in receipt["events"])
+            details.configure(state="normal")
+            details.delete("1.0", "end")
+            details.insert("1.0", "\n".join(report))
+            details.configure(state="disabled")
+
+        for event in self.gate.audit():
+            rid = event["request"]
+            if not tree.exists(rid):
+                label = EVENTS.get(event["event"], event["event"])
+                tree.insert("", "end", iid=rid, text=f"{timestamp(event['time'])} · {label} · {rid[:8]}")
+        tree.bind("<<TreeviewSelect>>", lambda _event: display())
+        rows = tree.get_children()
+        if rows:
+            tree.selection_set(rows[0])
+            tree.focus(rows[0])
+        display()
+        tree.focus_set()
 
 
 def run(db):

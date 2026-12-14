@@ -54,6 +54,38 @@ class GateTest(unittest.TestCase):
             self.gate.decide(item["id"], item["digest"], True)
         self.assertEqual(len(self.gate.issues()), 1)
 
+    def test_receipt_tracks_same_title_requests_after_restart(self):
+        accepted, rejected, expired = [self.get(payload("Same title", body))
+                                      for body in ("accepted body", "rejected body", "expired body")]
+        approve = self.gate.decide(accepted["id"], accepted["digest"], True)
+        self.gate.decide(rejected["id"], rejected["digest"], False)
+        self.now += TTL
+        pending = self.gate.receipt(expired["id"])
+        self.assertEqual(pending["state"], "pending")
+        self.assertEqual(len(pending["events"]), 1)
+        self.assertEqual(len(self.gate.audit()), 5)  # Lookup did not expire or log anything.
+        self.gate.inbox()
+        self.gate.close()
+        self.gate = Gate(self.path, clock=lambda: self.now)
+
+        for row, state, event, issue in (
+            (accepted, "executed", "approved_and_created_mock_issue", approve["issue"]),
+            (rejected, "denied", "denied", None),
+            (expired, "expired", "expired", None),
+        ):
+            with self.subTest(state=state):
+                receipt = self.gate.receipt(row["id"])
+                self.assertEqual((receipt["id"], receipt["agent"], receipt["repo"]),
+                                 (row["id"], row["agent"], row["repo"]))
+                self.assertEqual((receipt["state"], receipt["issue"]), (state, issue))
+                self.assertEqual([e["event"] for e in receipt["events"]], ["requested", event])
+                self.assertEqual(receipt["events"][0]["time"], 2000.0)
+                self.assertNotIn("body", receipt)
+        with self.assertRaisesRegex(GateError, "not_found"):
+            self.gate.receipt(accepted["id"][:8])
+        self.assertEqual(len(self.gate.audit()), 6)
+        self.assertEqual([i["body"] for i in self.gate.issues()], ["accepted body"])
+
     def test_two_connections_race(self):
         item = self.get(payload())
         second = Gate(self.path, clock=lambda: self.now)

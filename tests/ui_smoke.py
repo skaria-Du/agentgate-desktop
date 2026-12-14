@@ -63,6 +63,7 @@ def smoke(screenshots=None, scale=None):
                       for w in expected_onscreen if w.winfo_width() <= 30 or not w.winfo_ismapped()]
             assert not hidden, hidden
             assert desk.allow.instate(["disabled"])
+            assert desk.request_audit_btn.instate(["disabled"])
             button(root, "＋ 新建演示请求").invoke()
             root.update()
             button(desk.compose_window, "提交待审").invoke()
@@ -70,7 +71,7 @@ def smoke(screenshots=None, scale=None):
             first_request = desk.snapshot
             first = first_request["id"]
             assert "这条 Issue" in desk.details.get("1.0", "end") and gate.issues() == []
-            rid = send("/v1/requests", payload("第二份", "其他请求不能把第一份挤走。"))[1]["id"]
+            rid = send("/v1/requests", payload("第二份", "其他请求不能把第一份挤走。\n第二行。\n"))[1]["id"]
             desk.refresh()
             root.update()
             assert desk.snapshot["id"] == first and first != rid
@@ -84,12 +85,62 @@ def smoke(screenshots=None, scale=None):
             assert desk.snapshot["state"] == "executed" and len(gate.issues()) == 1
             desk.queue.selection_set(rid)
             root.update()
-            assert desk.details.get("1.0", "end").strip().endswith("其他请求不能把第一份挤走。")
+            assert "其他请求不能把第一份挤走。\n第二行。\n" in desk.details.get("1.0", "end-1c")
             now[0] += TTL
             desk.tick()
             root.update()
             assert desk.snapshot["id"] == rid and desk.snapshot["state"] == "expired"
             assert desk.allow.instate(["disabled"]) and desk.deny.instate(["disabled"])
+            desk.request_audit_btn.invoke()
+            root.update()
+            audit_window = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
+            audit_text = next(w for w in children(audit_window) if isinstance(w, tk.Text)).get("1.0", "end")
+            assert rid in audit_text and first not in audit_text
+            assert 0 <= audit_text.find("提交了请求") < audit_text.find("请求已过期")
+            assert "创建模拟 Issue" not in audit_text
+            button(audit_window, "关闭").invoke()
+            old = desk.snapshot
+            assert desk.copy_retry.winfo_ismapped()
+            audit_before_copy = gate.audit()
+            desk.copy_retry.invoke()
+            root.update()
+            button(desk.compose_window, "取消").invoke()
+            root.update()
+            assert gate.audit() == audit_before_copy
+            desk.copy_retry.invoke()
+            root.update()
+            composer = desk.compose_window
+            title = next(w for w in children(composer) if isinstance(w, ttk.Entry))
+            body = next(w for w in children(composer) if isinstance(w, tk.Text))
+            assert title.get() == old["title"]
+            assert body.get("1.0", "end-1c") == old["body"] and old["body"].endswith("\n")
+            button(composer, "提交待审").invoke()
+            root.update()
+            copied = desk.snapshot
+            assert copied["state"] == "pending" and copied["body"] == old["body"]
+            assert all(copied[k] != old[k] for k in ("id", "nonce", "digest", "expires"))
+            assert gate.status("mock-agent", rid)["state"] == "expired"
+            assert not desk.copy_retry.winfo_ismapped() and len(gate.issues()) == 1
+            desk.refresh(rid)
+            desk.copy_retry.invoke()
+            root.update()
+            composer = desk.compose_window
+            title = next(w for w in children(composer) if isinstance(w, ttk.Entry))
+            body = next(w for w in children(composer) if isinstance(w, tk.Text))
+            revised_title = "重新送审：更新标题"
+            revised_body = "保留第一行。\n补写的一行。\n"
+            title.delete(0, "end")
+            title.insert(0, revised_title)
+            body.delete("1.0", "end")
+            body.insert("1.0", revised_body)
+            button(composer, "提交待审").invoke()
+            root.update()
+            revised = desk.snapshot
+            assert revised["state"] == "pending"
+            assert (revised["title"], revised["body"]) == (revised_title, revised_body)
+            assert len(gate.issues()) == 1
+            original = next(i for i in gate.inbox() if i["id"] == rid)
+            assert original == old, original
             long_body = ("用于验证滚动和最后一行不会被省略。\n" * 84) + "完整正文终点"
             third = send("/v1/requests", payload("长正文审阅", long_body))[1]["id"]
             desk.refresh(third)
@@ -123,12 +174,78 @@ def smoke(screenshots=None, scale=None):
             desk.deny.invoke()
             root.update()
             assert desk.snapshot["state"] == "denied" and not errors, errors
+            assert not desk.copy_retry.winfo_ismapped()
+            button(root, "执行记录与审计").invoke()
+            root.update()
+            audit = next(w for w in root.winfo_children()
+                         if isinstance(w, tk.Toplevel) and w.title() == "执行记录与审计")
+            listing = next(w for w in children(audit) if isinstance(w, ttk.Treeview))
+            details = next(w for w in children(audit) if isinstance(w, tk.Text))
+            for request, result, issue in ((first, "已模拟执行", True),
+                                           (rid, "已过期", False),
+                                           (duplicate, "已拒绝", False)):
+                listing.selection_set(request)
+                root.update()
+                report = details.get("1.0", "end")
+                assert request in report and result in report, report
+                assert ("模拟 Issue #1" in report) == issue, report
+                assert "发起者：mock-agent" in report and "目标：demo/agentgate" in report, report
+                assert details.cget("state") == "disabled"
+            audit.destroy()
+            desk.refresh(revised["id"])
+            with patch("agentgate.ui.messagebox.askyesno", return_value=True):
+                desk.allow.invoke()
+            root.update()
+            assert desk.snapshot["state"] == "executed" and len(gate.issues()) == 2
+            assert gate.status("mock-agent", rid)["state"] == "expired"
+            assert gate.status("mock-agent", copied["id"])["state"] == "pending"
+            written = next(i for i in gate.issues() if i["id"] == desk.snapshot["issue"])
+            assert (written["title"], written["body"]) == (revised_title, revised_body)
+            assert next(i for i in gate.inbox() if i["id"] == rid) == old
+            revised = send("/v1/requests", payload(first_request["title"], first_request["body"] + "\n"))[1]["id"]
+            desk.refresh(revised)
+            root.update()
+            before = gate.audit()
+            expected_digest = desk.snapshot["digest"]
+            assert desk.compare.winfo_ismapped()
+            desk.compare.invoke()
+            root.update()
+            compare = next(w for w in root.winfo_children()
+                           if isinstance(w, tk.Toplevel) and w.title() == "正文改动")
+            view = next(w for w in children(compare) if isinstance(w, tk.Text))
+            diff = view.get("1.0", "end")
+            assert all(part in diff for part in (duplicate, revised, "U+000A")), diff
+            assert view.cget("state") == "disabled"
+            button(compare, "关闭").invoke()
+            root.update()
+            assert desk.snapshot["id"] == revised and desk.snapshot["digest"] == expected_digest
+            assert gate.audit() == before and len(gate.issues()) == 2
+            desk.compare.invoke()
+            root.update()
+            still_open = desk.compare_window
+            desk.compare.invoke()
+            assert desk.compare_window is still_open
+            desk.queue.selection_set(first)
+            root.update()
+            assert not still_open.winfo_exists() and desk.snapshot["id"] == first
+            desk.queue.selection_set(revised)
+            root.update()
+            desk.compare.invoke()
+            root.update()
+            before_expiry = desk.compare_window
+            assert before_expiry.winfo_exists()
+            now[0] += TTL
+            desk.tick()
+            root.update()
+            assert not before_expiry.winfo_exists()
+            assert not desk.compare.winfo_ismapped() and desk.allow.instate(["disabled"])
+            assert not errors, errors
         finally:
             root.destroy()
             server.shutdown()
             server.server_close()
             gate.close()
-    print("Tk widgets: compose, stable selection, approval, no-default confirm, expiry, narrow layout, advice, three themes and settings persistence passed.")
+    print("Tk widgets: compose, stable selection, approval, no-default confirm, expiry, narrow layout, advice, three themes, settings persistence, expired request copy/edit, audit receipts and body comparison passed.")
 
 
 if __name__ == "__main__":

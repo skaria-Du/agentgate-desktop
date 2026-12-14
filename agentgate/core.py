@@ -174,6 +174,28 @@ class Gate:
             raise error
         return result
 
+    def receipt(self, rid):
+        """Read one local audit receipt without changing its request."""
+        with self.lock:
+            rows = self.db.execute("""
+                SELECT r.id, r.agent, r.state, r.snapshot, i.id AS issue,
+                       a.time, a.actor, a.event
+                FROM requests AS r
+                LEFT JOIN issues AS i ON i.request = r.id AND i.id = r.issue
+                LEFT JOIN audit AS a ON a.request = r.id
+                WHERE r.id = ? ORDER BY a.seq
+            """, (rid,)).fetchall()
+        if not rows:
+            raise GateError(404, "not_found")
+        row = rows[0]
+        return {
+            "id": row["id"], "agent": row["agent"], "state": row["state"],
+            "repo": json.loads(row["snapshot"])["repo"],
+            "issue": row["issue"] if row["state"] == "executed" else None,
+            "events": [{"time": e["time"], "actor": e["actor"], "event": e["event"]}
+                       for e in rows if e["event"] is not None],
+        }
+
     def issues(self, repo=REPO):
         if repo != REPO:
             raise GateError(403, "outside_scope")
@@ -182,8 +204,15 @@ class Gate:
                 "SELECT id, repo, title, body FROM issues WHERE repo=? ORDER BY id DESC LIMIT 50", (repo,)
             ).fetchall()]
 
-    def audit(self):
+    def audit(self, request_id=None):
         with self.lock:
-            return [dict(r) for r in self.db.execute(
-                "SELECT time,actor,event,request FROM audit ORDER BY seq DESC LIMIT 50"
-            ).fetchall()]
+            if request_id is None:
+                rows = self.db.execute(
+                    "SELECT time,actor,event,request FROM audit ORDER BY seq DESC LIMIT 50"
+                )
+            else:
+                rows = self.db.execute(
+                    "SELECT time,actor,event,request FROM audit WHERE request=? ORDER BY seq",
+                    (request_id,),
+                )
+            return [dict(row) for row in rows]
