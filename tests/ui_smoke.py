@@ -99,6 +99,31 @@ def smoke(screenshots=None, scale=None):
             assert 0 <= audit_text.find("提交了请求") < audit_text.find("请求已过期")
             assert "创建模拟 Issue" not in audit_text
             button(audit_window, "关闭").invoke()
+            # A blind round must not expose previous decisions or alter the real queue.
+            changes = gate.db.total_changes
+            button(root, "盲审复盘").invoke()
+            root.update()
+            lab = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel) and w.title() == "盲审复盘")
+            card = next(w for w in children(lab) if isinstance(w, tk.Text))
+            assert root.state() == "withdrawn" and card.cget("state") == "disabled"
+            assert first_request["body"] in card.get("1.0", "end")
+            assert first not in card.get("1.0", "end") and "原判" not in card.get("1.0", "end")
+            button(lab, "倾向拒绝").invoke()
+            assert "其他请求不能把第一份挤走" in card.get("1.0", "end") and "原判" not in card.get("1.0", "end")
+            button(lab, "跳过").invoke()
+            picker = next(w for w in children(lab) if isinstance(w, ttk.Combobox))
+            assert "跳过" in picker.get()
+            picker.current(0)
+            picker.event_generate("<<ComboboxSelected>>")
+            root.update()
+            button(lab, "揭晓本轮").invoke()
+            report = card.get("1.0", "end")
+            assert first in report and "本次更严 1" in report and "到期未决 1" in report
+            button(lab, "只练分歧 (1)").invoke()
+            assert first_request["body"] in card.get("1.0", "end") and "原判" not in card.get("1.0", "end")
+            button(lab, "退出练习").invoke()
+            root.update()
+            assert root.state() != "withdrawn" and gate.db.total_changes == changes
             old = desk.snapshot
             assert desk.copy_retry.winfo_ismapped()
             audit_before_copy = gate.audit()

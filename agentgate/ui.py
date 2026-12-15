@@ -178,10 +178,13 @@ class Desk:
         self.queue.bind("<<TreeviewSelect>>", self.select)
 
     def _build_receipt(self):
+        from .practice_window import open_practice
+
         colors = self.colors
         main = tk.Frame(self.root, bg=colors["chrome"])
         main.pack(side="left", fill="both", expand=True, padx=24, pady=(22, 16))
         top = tk.Frame(main, bg=colors["chrome"])
+        ttk.Button(top, text="盲审复盘", command=lambda: open_practice(self)).pack(side="right", padx=(9, 0))
         top.pack(fill="x", pady=(0, 12))
         self.label(top, "单次授权", size=24, weight="bold", bg=colors["chrome"]).pack(side="left")
         self.label(top, "  MOCK ONLY  ", size=9, weight="bold", bg=colors["warn_bg"], fg=colors["warning"]).pack(side="right")
