@@ -8,7 +8,11 @@ Review an agent's proposed action before it runs. This Windows-first demo uses o
 
 Install Python 3.10+ with Tcl/Tk. On Windows, double-click `START_WINDOWS.bat` or run `py -3 -m agentgate` from this folder. On Linux or macOS, use `python3 -m agentgate` with Tk installed.
 
-The interface is in Simplified Chinese. Click **新建演示请求** to add a request, then review the target, title and body. Approve it once or reject it. Requests expire after 90 seconds. **执行记录与审计** lists requests from recent audit events. Select a row to see the full request ID, its timeline and outcome. Only an executed request with a matching mock issue shows its issue number. Use **复制为新请求** on an expired mock request to reuse its title and body without reopening the original. Submit the same content again to see the duplicate warning. For a revised body with the same agent, title and target, **查看正文改动** opens a read-only comparison. **查看所选请求的审计** opens that request’s complete timeline directly from the queue.
+The interface is in Simplified Chinese. Click **新建演示请求** to add a request, then review the target, title and body. Approve it once or reject it. Requests expire after 90 seconds. **执行记录与审计** lists distinct requests, 25 per page; use **载入最新** to restart from the newest requests. Select a row to see the full request ID, its timeline and outcome. Only an executed request with a matching mock issue shows its issue number. Use **复制为新请求** on an expired mock request to reuse its title and body without reopening the original. Submit the same content again to see the duplicate warning. For a revised body with the same agent, title and target, **查看正文改动** opens a read-only comparison. **查看所选请求的审计** opens that request’s complete timeline directly from the queue.
+
+Search the recent queue by title or request ID (**Ctrl+F**), filter by state, and choose newest, oldest, or upcoming deadline order. **最早到期** selects the first visible live request without approving it. Use **F5** to refresh the queue and **F6** to move between the queue and the review text. The queue shows up to 100 recent requests; the pending count is for those loaded requests, not the filtered view.
+
+The composer shows character limits and can preview the exact title and body locally before you submit. Open **模拟 Issue 库** to inspect the latest 50 mock issues by title or exact number (such as `#2`).
 
 The demo saves the database and theme in the current directory. Pass `--db test.sqlite` to keep a separate run.
 
