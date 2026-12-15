@@ -16,7 +16,16 @@ The demo saves the database and theme in the current directory. Pass `--db test.
 
 The loopback interface lets the mock agent submit a request and check its status. It has no approval endpoint. The desktop app checks the reviewed request's digest, expiry and status, then writes the mock issue and consumes the approval in one transaction. Warnings never approve or reject on your behalf.
 
+**查看所选请求的审计** compares the stored request digest, audit events, and any linked mock issue without changing the request. A match means those local records agree. It does not authenticate the operator or prove that the database is unchanged.
+
 This demo never writes to GitHub or stores real credentials. It does not isolate an agent that can access the same desktop, user files or processes. Use synthetic data only.
+
+## Next design questions
+
+- **Risk preview:** Explain why an action needs review without changing enforcement. Reading sensitive data can require review, and undoing a write does not recall notifications.
+- **Rule changes:** Show an exact policy diff for independent review under the old rules. A proposed rule must not approve itself.
+
+Neither feature grants permissions today. The demo continues to support only the local mock issue action.
 
 ## Tests
 

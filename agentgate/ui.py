@@ -1,9 +1,11 @@
 """Tk approval window."""
 from datetime import datetime
 import math
+import sqlite3
 import tkinter as tk
 from tkinter import font, messagebox, ttk
 
+from .ledger import check_receipt
 from .advisory import assessment, body_diff, recommend
 from .api import call, start
 from .appearance import DEFAULT, PALETTES, STYLES, get_theme, save_theme
@@ -551,13 +553,39 @@ class Desk:
         if self.snapshot is None:
             return
         rid = self.snapshot["id"]
-        events = [
-            f"{datetime.fromtimestamp(event['time']):%Y-%m-%d %H:%M:%S}  ·  {event['actor']}  ·  "
-            f"{EVENTS.get(event['event'], event['event'])}"
-            for event in self.gate.audit(rid)
-        ]
-        report = "\n".join([f"请求 ID：{rid}", "", *(events or ["没有审计记录"])])
-        self._read_dialog("单条请求审计", "仅显示这一条请求的本机记录，从提交到处理，打开时取样。", report)
+        labels = {
+            "invalid_snapshot": "保存的请求格式无效",
+            "digest_mismatch": "请求摘要不匹配",
+            "binding_mismatch": "请求来源或操作范围不匹配",
+            "invalid_state": "请求状态无法识别",
+            "audit_mismatch": "审计事件缺失、顺序不符或角色不匹配",
+            "issue_mismatch": "模拟结果与请求不匹配",
+        }
+        try:
+            check = check_receipt(self.gate, rid)
+        except sqlite3.Error:
+            check = None
+        if check is None or check["status"] == "not_found":
+            summary = "本地核对：暂无法核对"
+        elif check["status"] == "ok":
+            summary = "本地核对：记录一致"
+        else:
+            reasons = "；".join(labels.get(code, "记录有异常") for code in check["problems"])
+            summary = f"本地核对：记录不一致。{reasons}"
+        lines = [f"请求 ID：{rid}", summary]
+        events = []
+        if check is not None and check["status"] != "not_found":
+            state = QUEUE_STATES.get(check["state"], "未知")
+            lines.append(f"落盘状态：{state}")
+            if check["issue"] is not None:
+                lines.append(f"模拟 Issue #{check['issue']}")
+            roles = {"operator": "本机操作员", "broker": "本机系统"}
+            for event in check["events"]:
+                name = EVENTS.get(event["event"], "未知事件")
+                role = roles.get(event["actor"], "请求来源")
+                events.append(f"{datetime.fromtimestamp(event['time']):%Y-%m-%d %H:%M:%S}  ·  {role}  ·  {name}")
+        report = "\n".join(lines + [""] + (events or ["没有可显示的审计记录"]))
+        self._read_dialog("单条请求审计", "只核对本机记录，不验证身份或签名，也不能证明记录未被修改。", report)
 
     def audit_dialog(self):
         d = self.popup("执行记录与审计", "720x575")
