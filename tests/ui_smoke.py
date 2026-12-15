@@ -83,12 +83,29 @@ def smoke(screenshots=None, scale=None):
             assert confirm.call_args.kwargs["default"] == "no"
             root.update()
             assert desk.snapshot["state"] == "executed" and len(gate.issues()) == 1
+
+            status = desk.status.get()
+            assert desk.items[rid]["state"] == "pending" and desk.counter.cget("text") == "1 待审"
+            deadline = desk.items[rid]["expires"]
+            with patch.object(gate, "inbox", wraps=gate.inbox) as read_queue:
+                now[0] = deadline - 0.01
+                desk.tick()
+                read_queue.assert_not_called()
+                now[0] = deadline
+                desk.tick()
+                desk.tick()
+                read_queue.assert_called_once()
+            assert desk.queue.selection() == (first,) and desk.snapshot["state"] == "executed"
+            assert desk.status.get() == status and desk.counter.cget("text") == "0 待审"
+            assert desk.queue.item(rid, "text").startswith("已过期")
+            receipt = gate.receipt(rid)
+            assert receipt["state"] == "expired"
+            assert [event["event"] for event in receipt["events"]] == ["requested", "expired"]
+            assert len(gate.issues()) == 1
+
             desk.queue.selection_set(rid)
             root.update()
             assert "其他请求不能把第一份挤走。\n第二行。\n" in desk.details.get("1.0", "end-1c")
-            now[0] += TTL
-            desk.tick()
-            root.update()
             assert desk.snapshot["id"] == rid and desk.snapshot["state"] == "expired"
             assert desk.allow.instate(["disabled"]) and desk.deny.instate(["disabled"])
             desk.request_audit_btn.invoke()

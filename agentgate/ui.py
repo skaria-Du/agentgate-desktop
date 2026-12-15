@@ -239,12 +239,13 @@ class Desk:
         self.details.tag_configure("copy", rmargin=16)
         self.details.tag_configure("intro", font=(self.family, 14), foreground=colors["muted"])
 
-    def refresh(self, preferred=None):
+    def refresh(self, preferred=None, *, reveal=True):
         old_item = self.snapshot["id"] if self.snapshot else None
         self.items = {i["id"]: i for i in self.gate.inbox()}
         ids = tuple(self.items)
-        pending_count = sum(i["state"] == "pending" for i in self.items.values())
-        self.counter.configure(text=f"{pending_count} 待审")
+        deadlines = [i["expires"] for i in self.items.values() if i["state"] == "pending"]
+        self.next_expiry = min(deadlines, default=None)
+        self.counter.configure(text=f"{len(deadlines)} 待审")
         self.queue_hint.configure(text="标题 · 状态" if ids else "暂无请求")
 
         rebuild = ids != self.ids
@@ -264,7 +265,8 @@ class Desk:
             if self.queue.selection() != (selected,):
                 self.queue.selection_set(selected)
                 self.queue.focus(selected)
-            self.queue.see(selected)
+            if reveal:
+                self.queue.see(selected)
         self.select()
 
     def _queue_title(self, item):
@@ -369,12 +371,12 @@ class Desk:
 
     def tick(self):
         item = self.snapshot
-        if item and item["state"] == "pending" and receipt_state(item, self.gate.clock())[0] == "expired":
-            rid = item["id"]
-            self.status.set("请求已过期，没有执行。请新建请求后再审批。")
-            self.refresh(rid)
-        else:
-            self._update_state()
+        if self.next_expiry is not None and self.gate.clock() >= self.next_expiry:
+            self.refresh(reveal=False)
+            if (item and item["state"] == "pending" and self.snapshot
+                    and self.snapshot["id"] == item["id"] and self.snapshot["state"] == "expired"):
+                self.status.set("请求已过期，没有执行。请新建请求后再审批。")
+        self._update_state()
         self.root.after(350, self.tick)
 
     def decide(self, allowed):
