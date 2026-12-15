@@ -59,10 +59,13 @@ def smoke(screenshots=None, scale=None):
             root.geometry("900x620+0+0")
             root.update()
             expected_onscreen = [desk.summary_title, desk.badge, desk.details, desk.allow, desk.deny,
-                                 desk.search_entry, desk.next_due, desk.queue]
+                                 desk.search_entry, desk.next_due, desk.queue, desk.clear_button]
             hidden = [(str(w), w.winfo_width(), w.winfo_height(), w.winfo_ismapped())
                       for w in expected_onscreen if w.winfo_width() <= 30 or not w.winfo_ismapped()]
             assert not hidden, hidden
+            assert desk.queue.winfo_height() >= 68
+            assert desk.clear_button.winfo_width() >= desk.clear_button.winfo_reqwidth()
+            assert desk.search_entry.winfo_width() >= 80
             root.focus_force()
             desk._focus_search()
             root.update()
@@ -227,6 +230,9 @@ def smoke(screenshots=None, scale=None):
             assert desk.ids == (duplicate,) and desk.snapshot is None
             desk.next_due.invoke()
             assert desk.snapshot["id"] == duplicate
+            with patch.object(desk.queue, "delete", wraps=desk.queue.delete) as delete:
+                desk.manual_refresh()
+                delete.assert_not_called()
             desk.queue_order.set("最早提交优先")
             desk._queue_controls_changed()
             assert desk.snapshot["id"] == duplicate
@@ -234,7 +240,7 @@ def smoke(screenshots=None, scale=None):
             assert desk.snapshot["id"] == duplicate and gate.audit() == before_filters and len(gate.issues()) == 1
             desk.queue_filter.set("全部状态")
             desk.queue_order.set("最新优先")
-            desk.queue_query.set("")
+            desk.queue_query.set(duplicate)
             for theme in ("graphite", "paper-green", "paper"):
                 button(root, "设置 · 外观").invoke()
                 root.update()
@@ -245,10 +251,14 @@ def smoke(screenshots=None, scale=None):
                 root.update()
                 assert desk.theme == get_theme(prefs) == theme
                 assert desk.snapshot["id"] == duplicate and desk.advice_heading.cget("text") == "建议拒绝"
+                assert desk.queue_query.get() == duplicate and desk.clear_button.winfo_ismapped()
+                assert desk.clear_button.winfo_width() >= desk.clear_button.winfo_reqwidth()
+                assert desk.queue.winfo_height() >= 68
                 assert len(gate.issues()) == 1
                 root.geometry("1120x750+0+0")
                 root.update()
                 capture(f"{theme}-advice.png")
+            desk.queue_query.set("")
             desk.queue.selection_set(duplicate)
             desk.deny.invoke()
             root.update()

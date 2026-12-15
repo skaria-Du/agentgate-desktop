@@ -107,13 +107,30 @@ class Desk:
                         relief="flat", anchor="center")
             s.map(name, background=[("disabled", colors["disabled"]), ("active", hover)],
                   foreground=[("disabled", colors["disabled_text"])])
+        rail = "Rail.TButton"
+        s.configure(rail, font=(self.family, 10), padding=(9, 5), anchor="w",
+                    background=colors["nav"], foreground=colors["nav_text"], bordercolor=colors["nav"],
+                    lightcolor=colors["nav"], darkcolor=colors["nav"],
+                    focuscolor=colors["brand"], focusthickness=2, relief="flat")
+        s.map(rail, background=[("disabled", colors["nav"]), ("active", colors["choose"])],
+              foreground=[("disabled", colors["nav_mute"]), ("active", "#FFFFFF")])
+        s.configure("Gate.TCombobox", padding=4, fieldbackground=colors["paper"],
+                    background=colors["tint"], foreground=colors["ink"], arrowcolor=colors["ink"],
+                    bordercolor=colors["line"], lightcolor=colors["paper"], darkcolor=colors["paper"],
+                    selectbackground=colors["selection"], selectforeground=colors["on_selection"])
+        s.map("Gate.TCombobox", fieldbackground=[("readonly", colors["paper"])],
+              bordercolor=[("focus", colors["focus"])])
+        self.root.option_add("*TCombobox*Listbox.background", colors["paper"])
+        self.root.option_add("*TCombobox*Listbox.foreground", colors["ink"])
+        self.root.option_add("*TCombobox*Listbox.selectBackground", colors["selection"])
+        self.root.option_add("*TCombobox*Listbox.selectForeground", colors["on_selection"])
         s.configure("Gate.Treeview", rowheight=34, background=colors["nav"], fieldbackground=colors["nav"],
-                    foreground=colors["nav_text"], font=(self.family, 10), borderwidth=0,
+                    foreground=colors["nav_text"], font=(self.family, 10), borderwidth=2,
                     relief="flat", lightcolor=colors["nav"], darkcolor=colors["nav"], bordercolor=colors["nav"])
         s.map("Gate.Treeview", background=[("selected", colors["choose"])],
               foreground=[("selected", "#FFFFFF")],
-              bordercolor=[("focus", "#A6D2B1")], lightcolor=[("focus", "#A6D2B1")],
-              darkcolor=[("focus", "#A6D2B1")])
+              bordercolor=[("focus", colors["brand"])], lightcolor=[("focus", colors["brand"])],
+              darkcolor=[("focus", colors["brand"])])
         for name, tray, thumb in (("Rail", colors["nav"], colors["rail_scroll"]),
                                   ("Receipt", colors["paper"], colors["scroll"])):
             key = f"{name}.Vertical.TScrollbar"
@@ -122,6 +139,8 @@ class Desk:
             s.configure(key, troughcolor=tray, background=thumb, lightcolor=thumb,
                         darkcolor=thumb, bordercolor=tray, relief="flat", width=8)
         self.queue_font = font.Font(root=self.root, family=self.family, size=10)
+        self.queue_width = 189
+        self.queue_labels = {}
         s.configure("Gate.TEntry", padding=7, fieldbackground=colors["paper"],
                     foreground=colors["ink"], bordercolor=colors["line"], insertcolor=colors["ink"])
         s.map("Gate.TEntry", bordercolor=[("focus", colors["focus"])])
@@ -164,7 +183,7 @@ class Desk:
 
     def _build_queue(self):
         colors = self.colors
-        sidebar = tk.Frame(self.root, bg=colors["nav"], width=253)
+        sidebar = tk.Frame(self.root, bg=colors["nav"], width=264)
         sidebar.pack(side="left", fill="y")
         sidebar.pack_propagate(False)
         brand = tk.Frame(sidebar, bg=colors["nav"])
@@ -179,11 +198,13 @@ class Desk:
 
         bottom = tk.Frame(sidebar, bg=colors["nav"])
         bottom.pack(side="bottom", fill="x", padx=17, pady=10)
-        self.button(bottom, "设置 · 外观", self.settings).pack(fill="x", pady=(0, 7))
-        self.request_audit_btn = self.button(bottom, "查看所选请求的审计", self.request_audit_dialog)
-        self.request_audit_btn.pack(fill="x", pady=(0, 7))
-        self.button(bottom, "执行记录与审计", self.audit_dialog).pack(fill="x", pady=(0, 5))
-        self.button(bottom, "模拟 Issue 库", self.issues_dialog).pack(fill="x")
+        tk.Frame(bottom, height=1, bg=colors["rail_scroll"]).pack(fill="x", pady=(0, 5))
+        self.request_audit_btn = ttk.Button(bottom, text="查看所选请求的审计", style="Rail.TButton",
+                                            command=self.request_audit_dialog)
+        self.request_audit_btn.pack(fill="x")
+        for title, action in (("执行记录与审计", self.audit_dialog), ("模拟 Issue 库", self.issues_dialog),
+                              ("设置 · 外观", self.settings)):
+            ttk.Button(bottom, text=title, command=action, style="Rail.TButton").pack(fill="x")
         self.label(bottom, "仅写入本机模拟数据库", size=9, bg=colors["nav"], fg=colors["nav_mute"]).pack(fill="x", pady=(9, 0))
 
         header = tk.Frame(sidebar, bg=colors["nav"])
@@ -196,21 +217,26 @@ class Desk:
         self.label(search, "搜索标题 / ID · Ctrl+F", size=9, bg=colors["nav"], fg=colors["nav_mute"]).pack(anchor="w")
         query_row = tk.Frame(search, bg=colors["nav"])
         query_row.pack(fill="x")
-        self.search_entry = ttk.Entry(query_row, style="Gate.TEntry", textvariable=self.queue_query)
+        self.search_entry = ttk.Entry(query_row, width=1, style="Gate.TEntry", textvariable=self.queue_query)
+        self.clear_button = ttk.Button(query_row, text="清除", style="Rail.TButton",
+                                       command=lambda: self.queue_query.set(""))
+        self.clear_button.pack(side="right", padx=(3, 0))
         self.search_entry.pack(side="left", fill="x", expand=True)
-        ttk.Button(query_row, text="清除", width=5, command=lambda: self.queue_query.set("")).pack(side="right", padx=(3, 0))
         self.search_entry.bind("<Escape>", self._clear_search)
         choices = tk.Frame(sidebar, bg=colors["nav"])
         choices.pack(fill="x", padx=17, pady=(3, 0))
-        for variable, values, width in ((self.queue_filter, QUEUE_FILTERS, 8), (self.queue_order, QUEUE_ORDERS, 11)):
-            combo = ttk.Combobox(choices, values=values, textvariable=variable, width=width, state="readonly")
-            combo.pack(side="left", expand=True, fill="x", padx=(0, 3))
+        choices.columnconfigure(0, weight=2)
+        choices.columnconfigure(1, weight=3)
+        for column, (variable, values) in enumerate(((self.queue_filter, QUEUE_FILTERS), (self.queue_order, QUEUE_ORDERS))):
+            combo = ttk.Combobox(choices, values=values, textvariable=variable, width=1,
+                                 style="Gate.TCombobox", state="readonly")
+            combo.grid(row=0, column=column, sticky="ew", padx=(0, 4 if column == 0 else 0))
             combo.bind("<<ComboboxSelected>>", self._queue_controls_changed)
         nav = tk.Frame(sidebar, bg=colors["nav"])
         nav.pack(fill="x", padx=17, pady=(4, 0))
-        self.next_due = ttk.Button(nav, text="最早到期", command=self.select_next_due)
+        self.next_due = ttk.Button(nav, text="最早到期", command=self.select_next_due, style="Rail.TButton")
         self.next_due.pack(side="left", fill="x", expand=True, padx=(0, 3))
-        ttk.Button(nav, text="刷新 · F5", command=self.manual_refresh).pack(side="right", fill="x", expand=True)
+        ttk.Button(nav, text="刷新 · F5", command=self.manual_refresh, style="Rail.TButton").pack(side="right", fill="x", expand=True)
         self.queue_hint = self.label(sidebar, "队列为空", bg=colors["nav"], fg=colors["nav_mute"], size=10)
         self.queue_hint.pack(fill="x", padx=18, pady=(7, 0))
         lst = tk.Frame(sidebar, bg=colors["nav"])
@@ -221,6 +247,7 @@ class Desk:
         self.queue.pack(side="left", fill="both", expand=True)
         self.scroll_if_needed(self.queue, lst, sidebar=True)
         self.queue.bind("<<TreeviewSelect>>", self.select)
+        self.queue.bind("<Configure>", self._queue_resized)
 
     def _build_receipt(self):
         colors = self.colors
@@ -228,7 +255,11 @@ class Desk:
         main.pack(side="left", fill="both", expand=True, padx=24, pady=(22, 16))
         top = tk.Frame(main, bg=colors["chrome"])
         top.pack(fill="x", pady=(0, 12))
-        self.label(top, "单次授权", size=24, weight="bold", bg=colors["chrome"]).pack(side="left")
+        heading = tk.Frame(top, bg=colors["chrome"])
+        heading.pack(side="left")
+        self.label(heading, "单次授权", size=24, weight="bold", bg=colors["chrome"]).pack(anchor="w")
+        self.label(heading, "先核对请求，再决定是否允许", size=10, bg=colors["chrome"],
+                   fg=colors["muted"]).pack(anchor="w", pady=(0, 2))
         self.label(top, "  MOCK ONLY  ", size=9, weight="bold", bg=colors["warn_bg"], fg=colors["warning"]).pack(side="right")
         self.label(top, "F6 队列 / 正文", size=9, bg=colors["chrome"], fg=colors["muted"]).pack(side="right", padx=9)
 
@@ -239,8 +270,6 @@ class Desk:
 
         card = tk.Frame(main, bg=colors["paper"], highlightbackground=colors["line"], highlightthickness=1)
         card.pack(fill="both", expand=True)
-        top_line = tk.Frame(card, bg=colors["line"], height=1)
-        top_line.pack(fill="x", side="top", padx=19, pady=(17, 0))
         actionbar = tk.Frame(card, bg=colors["paper"])
         actionbar.pack(side="bottom", fill="x", padx=19, pady=(10, 14))
         self.deny = self.button(actionbar, "拒绝", lambda: self.decide(False))
@@ -254,7 +283,7 @@ class Desk:
         self.copy_retry = self.button(actionbar, "复制为新请求", self.copy_expired)
 
         summary = tk.Frame(card, bg=colors["paper"])
-        summary.pack(fill="x", padx=25, pady=(11, 8))
+        summary.pack(fill="x", padx=24, pady=(17, 8))
         self.summary_title = self.label(summary, size=21, weight="bold")
         self.summary_title.pack(side="left")
         self.badge = self.label(summary, size=10, weight="bold", padx=7, pady=2)
@@ -276,8 +305,8 @@ class Desk:
         self.compare = self.button(self.advice, "查看正文改动", self.compare_body)
         self.advice.bind("<Configure>", lambda e: self.advice_reason.configure(wraplength=max(100, e.width - 20)))
         body_panel = tk.Frame(card, bg=colors["paper"])
-        body_panel.pack(expand=True, fill="both", padx=19)
-        self.details = self.text_area(body_panel, height=8)
+        body_panel.pack(expand=True, fill="both", padx=24)
+        self.details = self.text_area(body_panel, height=8, background=colors["tint"])
         self.details.pack(side="left", fill="both", expand=True)
         self.scroll_if_needed(self.details, body_panel)
         self.details.tag_configure("field", font=(self.family, 9, "bold"), foreground=colors["muted"], spacing1=5)
@@ -320,6 +349,7 @@ class Desk:
         deadlines = [i["expires"] for i in self.items.values() if i["state"] == "pending"]
         self.next_expiry = min(deadlines, default=None)
         self.counter.configure(text=f"{len(deadlines)} 待审")
+        self.queue_labels.clear()
         if submitted and preferred in self.items:
             if self.queue_filter.get() not in QUEUE_FILTERS[:2]:
                 self.queue_filter.set(QUEUE_FILTERS[0])
@@ -335,15 +365,20 @@ class Desk:
         ids = tuple(i["id"] for i in rows)
         hint = f"显示 {len(ids)} / {len(self.items)}" if ids else ("没有匹配请求" if self.items else "暂无请求")
         self.queue_hint.configure(text=hint)
-        rebuild = ids != self.ids
-        if rebuild and (old_rows := self.queue.get_children()):
-            self.queue.delete(*old_rows)
-        for item in rows:
-            rid, line = item["id"], self._queue_title(item)
-            if rebuild:
-                self.queue.insert("", "end", iid=rid, text=line)
+        visible = set(ids)
+        removed = tuple(rid for rid in self.ids if rid not in visible)
+        if removed:
+            self.queue.delete(*removed)
+        for position, item in enumerate(rows):
+            rid = item["id"]
+            line = self._queue_title(item)
+            if not self.queue.exists(rid):
+                self.queue.insert("", position, iid=rid, text=line)
             else:
-                self.queue.item(rid, text=line)
+                if self.queue.index(rid) != position:
+                    self.queue.move(rid, "", position)
+                if self.queue.item(rid, "text") != line:
+                    self.queue.item(rid, text=line)
         self.ids = ids
         selected = preferred if preferred in ids else old_item
         if selected not in ids:
@@ -352,7 +387,7 @@ class Desk:
             if self.queue.selection() != (selected,):
                 self.queue.selection_set(selected)
                 self.queue.focus(selected)
-            if reveal or rebuild:
+            if reveal:
                 self.queue.see(selected)
         else:
             if self.queue.selection():
@@ -377,14 +412,30 @@ class Desk:
             self.queue.focus_set()
             self.select()
 
+    def _queue_resized(self, event):
+        width = max(32, event.width - 25)
+        if width != self.queue_width:
+            self.queue_width = width
+            self.queue_labels.clear()
+            self._render_queue()
+
     def _queue_title(self, item):
-        prefix = QUEUE_STATES[item["state"]] + "  ·  "
-        title = item["title"]
-        if self.queue_font.measure(prefix + title) <= 189:
-            return prefix + title
-        while title and self.queue_font.measure(prefix + title + "…") > 189:
-            title = title[:-1]
-        return prefix + title + "…"
+        key = item["id"], item["state"], item["title"]
+        if key not in self.queue_labels:
+            prefix = QUEUE_STATES[item["state"]] + "  ·  "
+            title = item["title"]
+            line = prefix + title
+            if self.queue_font.measure(line) > self.queue_width:
+                lo, hi = 0, len(title)
+                while lo < hi:
+                    mid = (lo + hi + 1) // 2
+                    if self.queue_font.measure(prefix + title[:mid] + "…") <= self.queue_width:
+                        lo = mid
+                    else:
+                        hi = mid - 1
+                line = prefix + title[:lo] + "…"
+            self.queue_labels[key] = line
+        return self.queue_labels[key]
 
     def select(self, _event=None):
         sel = self.queue.selection()
@@ -401,7 +452,9 @@ class Desk:
         if not item:
             self.summary_title.configure(text="没有要审批的请求")
             self.agent_scope.configure(text="演示队列")
-            self.repo_scope.configure(text="新建一条模拟 Issue，体验一次完整审批。")
+            self.repo_scope.configure(text=("从队列中选择要核对的请求" if self.ids else
+                                            "没有符合筛选条件的请求" if self.items else
+                                            "新建一条模拟 Issue，体验一次完整审批。"))
             if self.items:
                 self.details.insert("end", "请在左侧选择一条请求，或调整搜索和筛选。", "intro")
             else:
@@ -683,6 +736,10 @@ class Desk:
         if name not in PALETTES or self.theme == name:
             return
         selected = self.snapshot["id"] if self.snapshot else None
+        reading_position = self.details.yview()[0]
+        old_focus = self.root.focus_displayof()
+        at_details = old_focus is self.details
+        at_search = old_focus is self.search_entry
         self.dismiss_compare()
         for child in self.root.winfo_children():
             child.destroy()
@@ -694,6 +751,12 @@ class Desk:
         self._theme()
         self._layout()
         self.refresh(selected)
+        if selected and self.snapshot and self.snapshot["id"] == selected:
+            self.details.yview_moveto(reading_position)
+        if at_details:
+            self.details.focus_set()
+        elif at_search:
+            self.search_entry.focus_set()
         self.status.set("已应用外观：" + STYLES[name] + "。未修改请求。")
 
     def _read_dialog(self, heading, hint, content, *, mono=False):

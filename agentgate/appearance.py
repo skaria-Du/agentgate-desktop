@@ -16,7 +16,7 @@ BASE = {
     "focus": "#2B795F", "warning": "#78480F", "warn_bg": "#F8EDD6",
     "disabled": "#E4EBE4", "disabled_text": "#515E56", "alt_hover": "#E7EFE7",
     "secondary_border": "#A8BCA8", "brand": "#BADAAC", "rail_scroll": "#608579",
-    "scroll": "#AEC3B6", "selection": "#BBDCCB", "on_selection": "#162823",
+    "scroll": "#688679", "selection": "#BBDCCB", "on_selection": "#162823",
     "positive": "#135A44", "pos_bg": "#DFEEE2", "danger": "#813A34", "danger_bg": "#F6EAE4",
 }
 PALETTES = {
@@ -28,8 +28,8 @@ PALETTES = {
         "choose": "#254B94", "accent": "#2158B9", "hover": "#1D4795",
         "focus": "#255AA8", "warning": "#70410D", "warn_bg": "#FFF2D8",
         "disabled": "#E6E9F1", "disabled_text": "#505A6E", "alt_hover": "#EDF2FC",
-        "secondary_border": "#B5BFD2", "brand": "#2459B0", "rail_scroll": "#A5AFBF",
-        "scroll": "#BBC5D4", "selection": "#D5E5FF", "on_selection": "#17263F",
+        "secondary_border": "#B5BFD2", "brand": "#2459B0", "rail_scroll": "#738399",
+        "scroll": "#738399", "selection": "#D5E5FF", "on_selection": "#17263F",
         "positive": "#155740", "pos_bg": "#E2F3EA", "danger": "#862E3C", "danger_bg": "#FBEBEE",
     },
     "graphite": BASE | {
