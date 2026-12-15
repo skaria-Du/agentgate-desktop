@@ -27,6 +27,14 @@ py -3 -m unittest discover -s tests -v
 py -3 -m agentgate --demo
 ```
 
-Use `python3` instead of `py -3` on Linux or macOS. The CLI demo uses a temporary database. Automated tests were run on Linux; the screenshot is from a Linux/Tk smoke test, not a Windows run.
+Use `python3` instead of `py -3` on Linux or macOS. The CLI demo uses a temporary database. [CI](.github/workflows/desktop-checks.yml) runs unit tests and mock scenarios on Windows and Linux, checks the Windows launcher in `--demo` mode, and exercises Tk widgets on Linux. The screenshot is from Linux. None of these checks substitutes for opening the desktop window on Windows.
+
+For a Windows desktop check, extract a fresh copy and double-click `START_WINDOWS.bat` from File Explorer at your usual display scale. Use synthetic requests only:
+
+1. Submit a request and approve it. Open **执行记录与审计** and check that only the executed request has a mock Issue number.
+2. Submit a request with the same title and target with a different body. Open **查看正文改动**, then select another request and check the comparison closes.
+3. Let a request expire. Open **查看所选请求的审计** and check that submission precedes expiry. Use **复制为新请求** and check that the copy starts pending while the original stays expired.
+
+If you report a UI problem, include the Windows version, Python version, display scale, and the first step that failed.
 
 Design references: [OWASP transaction authorization](https://cheatsheetseries.owasp.org/cheatsheets/Transaction_Authorization_Cheat_Sheet.html), [Clawvisor](https://github.com/clawvisor/clawvisor), [Infisical Agent Vault](https://github.com/infisical/agent-vault), and [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/).
