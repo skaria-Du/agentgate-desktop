@@ -13,7 +13,7 @@ LABEL = {"executed": "允许", "denied": "拒绝", None: "跳过", "expired": "�
 
 def open_practice(desk):
     try:
-        cases, skipped = load_cases(desk.gate)
+        cases, excluded = load_cases(desk.gate)
     except sqlite3.Error:
         messagebox.showerror("盲审复盘", "本机历史暂不可读，未开始练习。", parent=desk.root)
         return
@@ -29,8 +29,8 @@ def open_practice(desk):
     heading.pack(side="left")
     desk.button(header, "退出练习", w.destroy).pack(side="right")
     hint = "本地模拟 · 不执行，退出即清空练习记录。待审请求仍会到期。"
-    if skipped:
-        hint += f" 已排除 {skipped} 条资料异常的记录。"
+    if excluded:
+        hint += f" 已排除 {excluded} 条异常记录，不出题，也不作前例。"
     desk.label(w, hint, size=10, fg=colors["muted"], wraplength=580).pack(fill="x", pady=(4, 8))
     actions = tk.Frame(w, bg=colors["paper"])
     actions.pack(side="bottom", fill="x", pady=(10, 0))
@@ -106,7 +106,7 @@ def open_practice(desk):
             line(q.body)
             line("\n提交时的同题前例", "title")
             if q.prior_body is None:
-                line("在最近 100 条样本中，未找到提交前已人工处理的同一发起者、同标题请求。", "note")
+                line("最近 100 条中，没有符合条件的同题前例。", "note")
             else:
                 line("对照提交前最近一次人工处理的同题正文，不显示当时的选择。", "note")
                 line(body_diff(q.prior_body, q.body))

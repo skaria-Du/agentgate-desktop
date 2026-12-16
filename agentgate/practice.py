@@ -1,17 +1,10 @@
 """Frozen, read-only practice sets. Nothing here proposes or decides a request."""
 from collections import Counter
 from dataclasses import dataclass, replace
-import json
 import math
 
-from .core import ACTION, REPO, digest, valid_text
-
-
-TERMINAL = {
-    "executed": ("operator", "approved_and_created_mock_issue"),
-    "denied": ("operator", "denied"),
-    "expired": ("broker", "expired"),
-}
+from .core import valid_text
+from .ledger import checked_history
 
 
 @dataclass(frozen=True)
@@ -54,47 +47,19 @@ class Case:
         return "本次更宽" if choice == "executed" else "本次更严"
 
 
-def _read_case(row):
-    state = row["state"]
-    if (state not in TERMINAL or row["events"] != 2
-            or (row["sender"], row["first"]) != (row["agent"], "requested")
-            or (row["actor"], row["last"]) != TERMINAL[state]):
-        return None
-    try:
-        snap = json.loads(row["snapshot"])
-        if (not isinstance(snap, dict)
-                or digest(row["snapshot"]) != row["digest"]
-                or (snap["agent"], snap["repo"], snap["op"]) != (row["agent"], REPO, ACTION)
-                or not valid_text(snap["agent"], 100)
-                or not valid_text(snap["title"], 100)
-                or not valid_text(snap["body"], 2000, True)
-                or not all(math.isfinite(row[k]) for k in ("start", "end", "expires"))):
-            return None
-    except (KeyError, ValueError, TypeError, RecursionError):
-        return None
-    return Case(Question(snap["agent"], snap["title"], snap["body"]), row["id"], state,
-                row["submitted"], row["closed"], row["start"], row["end"], row["expires"])
-
-
 def load_cases(gate):
     """One SQLite snapshot; inbox() and status() would expire pending requests."""
-    with gate.lock:
-        rows = gate.db.execute("""
-            WITH recent AS (
-                SELECT * FROM requests ORDER BY rowid DESC LIMIT 100
-            ), bounds AS (
-                SELECT request, count(*) AS events, min(seq) AS submitted, max(seq) AS closed
-                FROM audit WHERE request IN (SELECT id FROM recent) GROUP BY request
-            )
-            SELECT r.*, b.events, b.submitted, b.closed, a.actor AS sender, a.event AS first,
-                   a.time AS start, z.actor, z.event AS last, z.time AS end
-            FROM recent r LEFT JOIN bounds b ON b.request = r.id
-            LEFT JOIN audit a ON a.seq = b.submitted
-            LEFT JOIN audit z ON z.seq = b.closed
-            WHERE r.state != 'pending' ORDER BY b.submitted
-        """).fetchall()
-
-    history = [case for row in rows if (case := _read_case(row)) is not None]
+    history = []
+    excluded = 0
+    for row in checked_history(gate, limit=100):
+        if (row is None or not valid_text(row["agent"], 100)
+                or not isinstance(row["expires"], (int, float)) or not math.isfinite(row["expires"])):
+            excluded += 1
+            continue
+        question = Question(row["agent"], row["title"], row["body"])
+        history.append(Case(question, row["id"], row["state"], row["submitted"], row["closed"],
+                            row["start"], row["end"], row["expires"]))
+    history.sort(key=lambda case: case.submitted)
     deck = []
     for case in history[-12:]:
         # Chronology is the committed event order, even for tied wall clocks.
@@ -105,7 +70,7 @@ def load_cases(gate):
         if prior is not None:
             case = replace(case, question=replace(q, prior_body=prior.question.body))
         deck.append(case)
-    return tuple(deck), len(rows) - len(history)
+    return tuple(deck), excluded
 
 
 def recap(cases, choices):

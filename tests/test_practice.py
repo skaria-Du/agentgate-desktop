@@ -2,6 +2,7 @@ import unittest
 
 from agentgate.core import Gate, TTL
 from agentgate.fixtures import payload
+from agentgate.ledger import check_receipt
 from agentgate.practice import Question, load_cases, recap
 
 
@@ -69,6 +70,43 @@ class PracticeTests(unittest.TestCase):
         self.assertEqual(omitted, 2)
         self.assertEqual([c.question for c in deck], [Question("mock-agent", "Title", "clean")])
         self.assertEqual(self.gate.db.total_changes, before)
+
+    def test_inconsistent_issue_is_neither_a_card_nor_a_prior(self):
+        first = self.submit("v1")
+        self.decide(first, True)
+        self.decide(self.submit("v2"), False)
+        self.submit("v3")
+        self.now += TTL
+        self.gate.inbox()
+        db = self.gate.db
+        db.execute("UPDATE issues SET title='Fixture discrepancy' WHERE request=?", (first,))
+        self.assertEqual(check_receipt(self.gate, first)["problems"], ["issue_mismatch"])
+
+        before = db.total_changes
+        db.execute("PRAGMA query_only=ON")
+        statements = []
+        db.set_trace_callback(statements.append)
+        deck, excluded = load_cases(self.gate)
+        self.assertEqual(len(statements), 1)
+        self.assertEqual(db.total_changes, before)
+        self.assertEqual(excluded, 1)
+        self.assertEqual([(c.question.body, c.question.prior_body) for c in deck],
+                         [("v2", None), ("v3", "v2")])
+        counts, retry = recap(deck, [None, "denied"])
+        self.assertEqual(counts, {"跳过": 1, "到期未决": 1})
+        self.assertEqual(retry, ())
+
+    def test_earlier_consistent_prior_survives_exclusion(self):
+        self.decide(self.submit("old"), True)
+        bad = self.submit("unmatched")
+        self.decide(bad, False)
+        self.decide(self.submit("new"), True)
+        self.gate.db.execute("UPDATE requests SET nonce='different' WHERE id=?", (bad,))
+        self.assertEqual(check_receipt(self.gate, bad)["problems"], ["binding_mismatch"])
+        deck, excluded = load_cases(self.gate)
+        self.assertEqual(excluded, 1)
+        self.assertEqual([c.question.body for c in deck], ["old", "new"])
+        self.assertEqual(deck[-1].question.prior_body, "old")
 
     def test_deck_is_bounded_and_frozen(self):
         for n in range(13):
