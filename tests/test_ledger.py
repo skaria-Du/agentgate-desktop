@@ -1,8 +1,10 @@
+from datetime import datetime, timezone
 import unittest
+from unittest.mock import patch
 
 from agentgate.core import Gate, REPO, TTL, canonical, digest
 from agentgate.fixtures import payload
-from agentgate.ledger import check_receipt
+from agentgate.ledger import check_receipt, receipt_time_label
 
 
 class LedgerTests(unittest.TestCase):
@@ -95,9 +97,26 @@ class LedgerTests(unittest.TestCase):
         self.db.execute("DELETE FROM audit")
         self.assertEqual(self.assert_problem(rid, "audit_mismatch")["events"], [])
 
+    def test_early_unix_times_do_not_depend_on_local_ctime(self):
+        for seconds in (-1, 0, 100):
+            with self.subTest(seconds=seconds):
+                self.now = seconds
+                rid = self.request(True)
+                receipt = check_receipt(self.gate, rid)
+                self.assertEqual(receipt["status"], "ok")
+                self.assertEqual([event["time"] for event in receipt["events"]], [seconds, seconds])
+
+    def test_receipt_time_has_utc_fallback_when_local_out_of_range(self):
+        class NoLocalTime(datetime):
+            def astimezone(self, tz=None):
+                raise OSError("local time out of range")
+
+        with patch("agentgate.ledger._EPOCH", NoLocalTime(1970, 1, 1, tzinfo=timezone.utc)):
+            self.assertEqual(receipt_time_label(-1), "1969-12-31 23:59:59 UTC")
+
     def test_malformed_events_are_not_forwarded_to_desktop(self):
         rid = self.request()
-        for bad in ("not a date", float("inf"), b"blob"):
+        for bad in ("not a date", float("inf"), 1e20, b"blob"):
             self.db.execute("UPDATE audit SET time=?", (bad,))
             self.assertEqual(self.assert_problem(rid, "audit_mismatch")["events"], [])
         self.db.execute("UPDATE audit SET time=?, event='unknown'", (self.now,))

@@ -5,7 +5,7 @@ import sqlite3
 import tkinter as tk
 from tkinter import font, messagebox, ttk
 
-from .ledger import check_receipt
+from .ledger import check_receipt, receipt_time_label
 from .advisory import assessment, body_diff, recommend
 from .api import call, start
 from .appearance import DEFAULT, PALETTES, STYLES, get_theme, save_theme
@@ -586,7 +586,7 @@ class Desk:
             for event in check["events"]:
                 name = EVENTS.get(event["event"], "未知事件")
                 role = roles.get(event["actor"], "请求来源")
-                events.append(f"{datetime.fromtimestamp(event['time']):%Y-%m-%d %H:%M:%S}  ·  {role}  ·  {name}")
+                events.append(f"{receipt_time_label(event['time'])}  ·  {role}  ·  {name}")
         report = "\n".join(lines + [""] + (events or ["没有可显示的审计记录"]))
         self._read_dialog("单条请求审计", "只核对本机记录，不验证身份或签名，也不能证明记录未被修改。", report)
 

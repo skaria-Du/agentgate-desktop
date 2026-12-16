@@ -1,6 +1,6 @@
 """Read-only consistency checks for the local mock ledger, not a signature."""
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from itertools import groupby
 import json
 import re
@@ -33,6 +33,22 @@ def _snapshot(raw):
     return data
 
 
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
+def _utc_time(seconds):
+    # Validate in UTC without the platform C localtime range (notably on Windows).
+    return _EPOCH + timedelta(seconds=seconds)
+
+
+def receipt_time_label(seconds):
+    utc = _utc_time(seconds)
+    try:
+        return utc.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+    except (ValueError, OverflowError, OSError):
+        return utc.isoformat(sep=" ", timespec="seconds").replace("+00:00", " UTC")
+
+
 def _event_projection(rows, agent):
     events = []
     malformed = False
@@ -44,7 +60,7 @@ def _event_projection(rows, agent):
             malformed = True
             continue
         try:
-            datetime.fromtimestamp(entry["time"]).astimezone()
+            _utc_time(entry["time"])
         except (ValueError, TypeError, OverflowError, OSError):
             malformed = True
             continue
