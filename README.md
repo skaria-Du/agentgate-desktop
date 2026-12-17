@@ -18,6 +18,20 @@ Open **盲审复盘** to reconsider up to 12 closed mock requests from the lates
 
 **揭晓本轮** compares your choices with the original decisions and shows elapsed audit times, not how long someone spent reading. Expired cases are separate, never refusals. **只练分歧** starts another round with only opposite human decisions. Agreement is not a correctness score. Practice reads a snapshot and forgets answers on exit. The regular queue still expires on its own clock.
 
+### Windows check: retry without changing the decision
+
+In PowerShell, run these commands from the repository root. The new file name keeps both the database and theme settings separate from your usual session.
+
+```powershell
+$db = Join-Path $env:TEMP "agentgate-$([guid]::NewGuid()).sqlite"
+.\START_WINDOWS.bat --db "$db"
+```
+
+1. Click **新建演示请求**, then **提交待审**. Click **拒绝** before the request expires.
+2. Maximize the main window and open **盲审复盘**. The queue should disappear. Check that the card shows neither the request ID nor the original decision.
+3. Choose **倾向允许**, then **揭晓本轮**. Look for **本次更宽 1**. Click **只练分歧 (1)** and check that the original decision is hidden again.
+4. Press Esc. The main window should return maximized. Open **执行记录与审计** and confirm the request still shows **已拒绝 · 未执行** with no mock issue number.
+
 ## What approval covers
 
 The loopback interface lets the mock agent submit a request and check its status. It has no approval endpoint. The desktop app checks the reviewed request's digest, expiry and status, then writes the mock issue and consumes the approval in one transaction. Warnings never approve or reject on your behalf.
