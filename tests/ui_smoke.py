@@ -91,14 +91,41 @@ def smoke(screenshots=None, scale=None):
             root.update()
             assert desk.snapshot["id"] == rid and desk.snapshot["state"] == "expired"
             assert desk.allow.instate(["disabled"]) and desk.deny.instate(["disabled"])
+            before_audit_check = gate.audit()
             desk.request_audit_btn.invoke()
             root.update()
             audit_window = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
             audit_text = next(w for w in children(audit_window) if isinstance(w, tk.Text)).get("1.0", "end")
             assert rid in audit_text and first not in audit_text
+            assert "本地核对：记录一致" in audit_text and gate.audit() == before_audit_check
             assert 0 <= audit_text.find("提交了请求") < audit_text.find("请求已过期")
             assert "创建模拟 Issue" not in audit_text
             button(audit_window, "关闭").invoke()
+            # A blind round must not expose previous decisions or alter the real queue.
+            changes = gate.db.total_changes
+            button(root, "盲审复盘").invoke()
+            root.update()
+            lab = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel) and w.title() == "盲审复盘")
+            card = next(w for w in children(lab) if isinstance(w, tk.Text))
+            assert root.state() == "withdrawn" and card.cget("state") == "disabled"
+            assert first_request["body"] in card.get("1.0", "end")
+            assert first not in card.get("1.0", "end") and "原判" not in card.get("1.0", "end")
+            button(lab, "倾向拒绝").invoke()
+            assert "其他请求不能把第一份挤走" in card.get("1.0", "end") and "原判" not in card.get("1.0", "end")
+            button(lab, "跳过").invoke()
+            picker = next(w for w in children(lab) if isinstance(w, ttk.Combobox))
+            assert "跳过" in picker.get()
+            picker.current(0)
+            picker.event_generate("<<ComboboxSelected>>")
+            root.update()
+            button(lab, "揭晓本轮").invoke()
+            report = card.get("1.0", "end")
+            assert first in report and "本次更严 1" in report and "到期未决 1" in report
+            button(lab, "只练分歧 (1)").invoke()
+            assert first_request["body"] in card.get("1.0", "end") and "原判" not in card.get("1.0", "end")
+            button(lab, "退出练习").invoke()
+            root.update()
+            assert root.state() != "withdrawn" and gate.db.total_changes == changes
             old = desk.snapshot
             assert desk.copy_retry.winfo_ismapped()
             audit_before_copy = gate.audit()
@@ -203,6 +230,44 @@ def smoke(screenshots=None, scale=None):
             assert (written["title"], written["body"]) == (revised_title, revised_body)
             assert next(i for i in gate.inbox() if i["id"] == rid) == old
             revised = send("/v1/requests", payload(first_request["title"], first_request["body"] + "\n"))[1]["id"]
+            desk.refresh(revised)
+            root.update()
+            # A deliberately inconsistent fixture must be diagnosed, never repaired on open.
+            with gate.tx():
+                gate.db.execute("UPDATE issues SET title = ? WHERE id = 1", ("Fixture discrepancy",))
+            desk.refresh(first)
+            root.update()
+            before_check = gate.audit()
+            saved_writes = gate.db.total_changes
+            desk.request_audit_btn.invoke()
+            root.update()
+            mismatch = next(w for w in root.winfo_children()
+                            if isinstance(w, tk.Toplevel) and w.title() == "单条请求审计")
+            text = next(w for w in children(mismatch) if isinstance(w, tk.Text)).get("1.0", "end")
+            assert "本地核对：记录不一致" in text and "模拟结果与请求不匹配" in text
+            assert "Fixture discrepancy" not in text
+            assert gate.audit() == before_check and gate.issues()[-1]["title"] == "Fixture discrepancy"
+            assert gate.db.total_changes == saved_writes
+            mismatch.destroy()
+            button(root, "盲审复盘").invoke()
+            root.update()
+            lab = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel) and w.title() == "盲审复盘")
+            assert any(isinstance(w, tk.Label) and "已排除 1 条异常记录" in w.cget("text") for w in children(lab))
+            card = next(w for w in children(lab) if isinstance(w, tk.Text))
+            assert "其他请求不能把第一份挤走" in card.get("1.0", "end")
+            button(lab, "退出练习").invoke()
+            root.update()
+            assert gate.db.total_changes == saved_writes
+            with patch("agentgate.ui.check_receipt", return_value={"status": "not_found"}):
+                desk.request_audit_btn.invoke()
+            root.update()
+            unknown = next(w for w in root.winfo_children()
+                           if isinstance(w, tk.Toplevel) and w.title() == "单条请求审计")
+            unavailable = next(w for w in children(unknown) if isinstance(w, tk.Text)).get("1.0", "end")
+            assert "本地核对：暂无法核对" in unavailable and "记录一致" not in unavailable
+            unknown.destroy()
+            with gate.tx():
+                gate.db.execute("UPDATE issues SET title = ? WHERE id = 1", (first_request["title"],))
             desk.refresh(revised)
             root.update()
             before = gate.audit()
