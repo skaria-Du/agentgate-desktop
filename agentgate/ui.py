@@ -109,7 +109,7 @@ class Desk:
     def text_area(self, parent, *, height=6, background=None, family=None):
         colors = self.colors
         background = background or colors["paper"]
-        return tk.Text(
+        box = tk.Text(
             parent, font=(family or self.family, 12), height=height, wrap="char",
             bg=background, fg=colors["ink"], insertbackground=colors["ink"],
             selectbackground=colors["selection"], selectforeground=colors["on_selection"],
@@ -117,6 +117,15 @@ class Desk:
             highlightbackground=background, highlightcolor=colors["focus"], takefocus=True,
             padx=12, pady=8, spacing1=2, spacing3=4,
         )
+        # Tk's Text class consumes Shift+Tab even in a read-only view.
+        # Keep its native bindings in editable fields (including literal tabs).
+        def previous_from_reader(event):
+            if event.widget.cget("state") == "disabled":
+                event.widget.tk_focusPrev().focus_set()
+                return "break"
+
+        box.bind("<<PrevWindow>>", previous_from_reader)
+        return box
 
     def button(self, parent, text, command, *, primary=False):
         return ttk.Button(parent, text=text, command=command,
@@ -564,7 +573,9 @@ class Desk:
         d.minsize(500, 450)
         p = tk.Frame(d, bg=self.colors["paper"])
         p.pack(fill="both", expand=True, padx=18, pady=13)
-        self.label(p, "执行记录与审计", size=20, weight="bold").pack(fill="x")
+        heading = tk.Frame(p, bg=self.colors["paper"])
+        heading.pack(fill="x")
+        self.label(heading, "执行记录与审计", size=20, weight="bold").pack(side="left")
         self.label(p, "选择请求查看本机模拟回执，不会修改请求。",
                    fg=self.colors["muted"]).pack(fill="x", pady=(2, 8))
         listing = tk.Frame(p, bg=self.colors["nav"])
@@ -586,8 +597,24 @@ class Desk:
         def timestamp(value):
             return datetime.fromtimestamp(value).astimezone().isoformat(sep=" ", timespec="seconds")
 
+        def copy_id():
+            selected = tree.selection()
+            if not selected:
+                return
+            try:
+                self.root.clipboard_clear()
+                self.root.clipboard_append(selected[0])
+            except tk.TclError:
+                copy_button.configure(text="复制失败，点击重试")
+            else:
+                copy_button.configure(text="已复制请求 ID")
+
+        copy_button = self.button(heading, "复制请求 ID", copy_id)
+        copy_button.pack(side="right")
+
         def display():
             selected = tree.selection()
+            copy_button.configure(text="复制请求 ID", state="normal" if selected else "disabled")
             report = ["尚无请求记录。"]
             if selected:
                 receipt = self.gate.receipt(selected[0])

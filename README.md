@@ -6,9 +6,12 @@ Review an agent's proposed action before it runs. This Windows-first demo uses o
 
 ## Run
 
-Install Python 3.10+ with Tcl/Tk. On Windows, double-click `START_WINDOWS.bat` or run `py -3 -m agentgate` from this folder. On Linux or macOS, use `python3 -m agentgate` with Tk installed.
+Use Python 3.10+ and run commands from the folder containing this README.
 
-The interface is in Simplified Chinese. Click **新建演示请求** to add a request, then review the target, title and body. Approve it once or reject it. Requests expire after 90 seconds. **执行记录与审计** lists requests from recent audit events. Select a row to see the full request ID, its timeline and outcome. Only an executed request with a matching mock issue shows its issue number. Use **复制为新请求** on an expired mock request to reuse its title and body without reopening the original. Submit the same content again to see the duplicate warning. For a revised body with the same agent, title and target, **查看正文改动** opens a read-only comparison. **查看所选请求的审计** opens that request’s complete timeline directly from the queue.
+- **Try it in a terminal:** Run `py -3 -m agentgate --demo` on Windows or `python3 -m agentgate --demo` on Linux or macOS. No desktop or Tk is needed. Look for `"mock_only": true` and `"pass": true` for each scenario. The temporary requests will not appear in the desktop queue.
+- **Review a request yourself:** With Tcl/Tk installed, double-click `START_WINDOWS.bat` on Windows, or run `py -3 -m agentgate`. On Linux or macOS, run `python3 -m agentgate` in a graphical session.
+
+The interface is in Simplified Chinese. Click **新建演示请求** to add a request, then review the target, title and body. Approve it once or reject it. Requests expire after 90 seconds. **执行记录与审计** lists requests from recent audit events. Select a row to see the full request ID, its timeline and outcome. Use **复制请求 ID** to copy the selected ID for a bug report. Only an executed request with a matching mock issue shows its issue number. Use **复制为新请求** on an expired mock request to reuse its title and body without reopening the original. Submit the same content again to see the duplicate warning. For a revised body with the same agent, title and target, **查看正文改动** opens a read-only comparison. **查看所选请求的审计** opens that request’s complete timeline directly from the queue.
 
 The demo saves the database and theme in the current directory. Pass `--db test.sqlite` to keep a separate run.
 
