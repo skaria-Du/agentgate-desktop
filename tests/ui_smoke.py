@@ -24,6 +24,45 @@ def button(widget, label):
     return next(x for x in children(widget) if isinstance(x, ttk.Button) and x.cget("text") == label)
 
 
+def check_similar_titles(root, desk, gate, send):
+    # The sidebar may elide the suffix; review must follow the request ID, not the label.
+    prefix = "同一份项目的交付说明：" + "相同的标题开头" * 9
+    requests = {}
+    for suffix in ("甲", "乙"):
+        title, body = prefix + suffix, f"第一行。\n仅用于版本{suffix}。\n"
+        code, result = send("/v1/requests", payload(title, body))
+        assert code == 202, result
+        requests[result["id"]] = (title, body)
+
+    def expect_details(rid):
+        title, body = requests[rid]
+        rendered = desk.details.get("1.0", "end-1c")
+        assert title in rendered and body in rendered, rendered
+        assert all(t not in rendered and b not in rendered
+                   for other, (t, b) in requests.items() if other != rid), rendered
+
+    first, second = requests
+    desk.refresh(first)
+    root.update()
+    assert desk.queue.item(first, 'text') == desk.queue.item(second, 'text')
+    for rid in (second, first, second):
+        desk.queue.selection_set(rid)
+        root.update()
+        expect_details(rid)
+
+    # A new arrival rebuilds the queue. Keep the same selection and full detail text.
+    code, result = send("/v1/requests", payload("另一份请求", "不应替换选中的版本。"))
+    assert code == 202, result
+    before = gate.audit()
+    desk.refresh()
+    root.update()
+    assert desk.queue.selection() == (second,)
+    expect_details(second)
+    assert desk.details.cget("state") == "disabled"
+    assert gate.audit() == before
+    assert all(gate.status("mock-agent", rid)["state"] == "pending" for rid in requests)
+
+
 def smoke(screenshots=None, scale=None):
     root = tk.Tk()
     if scale:
@@ -64,6 +103,11 @@ def smoke(screenshots=None, scale=None):
             assert not hidden, hidden
             assert desk.allow.instate(["disabled"])
             assert desk.request_audit_btn.instate(["disabled"])
+            button(root, "执行记录与审计").invoke()
+            root.update()
+            empty_audit = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
+            assert button(empty_audit, "复制请求 ID").instate(["disabled"])
+            empty_audit.destroy()
             button(root, "＋ 新建演示请求").invoke()
             root.update()
             button(desk.compose_window, "提交待审").invoke()
@@ -94,7 +138,16 @@ def smoke(screenshots=None, scale=None):
             desk.request_audit_btn.invoke()
             root.update()
             audit_window = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
-            audit_text = next(w for w in children(audit_window) if isinstance(w, tk.Text)).get("1.0", "end")
+            audit_reader = next(w for w in children(audit_window) if isinstance(w, tk.Text))
+            audit_text = audit_reader.get("1.0", "end")
+            audit_reader.focus_force()
+            root.update()
+            previous = audit_reader.tk_focusPrev()
+            assert previous != audit_reader
+            audit_reader.event_generate("<Shift-Tab>")
+            root.update()
+            assert root.focus_get() == previous, "Shift+Tab must leave a read-only view"
+            assert audit_reader.get("1.0", "end") == audit_text
             assert rid in audit_text and first not in audit_text
             assert 0 <= audit_text.find("提交了请求") < audit_text.find("请求已过期")
             assert "创建模拟 Issue" not in audit_text
@@ -191,6 +244,18 @@ def smoke(screenshots=None, scale=None):
                 assert ("模拟 Issue #1" in report) == issue, report
                 assert "发起者：mock-agent" in report and "目标：demo/agentgate" in report, report
                 assert details.cget("state") == "disabled"
+                copy_id = button(audit, "复制请求 ID")
+                with patch.object(root, "clipboard_clear") as clear, patch.object(root, "clipboard_append") as put:
+                    copy_id.invoke()
+                    clear.assert_called_once_with()
+                    put.assert_called_once_with(request)
+                    assert copy_id.cget("text") == "已复制请求 ID"
+            with patch.object(root, "clipboard_clear", side_effect=tk.TclError("busy")):
+                copy_id.invoke()
+                assert copy_id.cget("text") == "复制失败，点击重试"
+            listing.selection_remove(*listing.selection())
+            root.update()
+            assert copy_id.instate(["disabled"])
             audit.destroy()
             desk.refresh(revised["id"])
             with patch("agentgate.ui.messagebox.askyesno", return_value=True):
@@ -239,6 +304,7 @@ def smoke(screenshots=None, scale=None):
             root.update()
             assert not before_expiry.winfo_exists()
             assert not desk.compare.winfo_ismapped() and desk.allow.instate(["disabled"])
+            check_similar_titles(root, desk, gate, send)
             assert not errors, errors
         finally:
             root.destroy()
