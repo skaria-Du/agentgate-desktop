@@ -1,9 +1,11 @@
 """Tk approval window."""
 from datetime import datetime
 import math
+import sqlite3
 import tkinter as tk
 from tkinter import font, messagebox, ttk
 
+from .ledger import check_receipt, receipt_time_label
 from .advisory import assessment, body_diff, recommend
 from .api import call, start
 from .appearance import DEFAULT, PALETTES, STYLES, get_theme, save_theme
@@ -152,7 +154,7 @@ class Desk:
     def text_area(self, parent, *, height=6, background=None, family=None):
         colors = self.colors
         background = background or colors["paper"]
-        return tk.Text(
+        box = tk.Text(
             parent, font=(family or self.family, 12), height=height, wrap="char",
             bg=background, fg=colors["ink"], insertbackground=colors["ink"],
             selectbackground=colors["selection"], selectforeground=colors["on_selection"],
@@ -160,6 +162,15 @@ class Desk:
             highlightbackground=background, highlightcolor=colors["focus"], takefocus=True,
             padx=12, pady=8, spacing1=2, spacing3=4,
         )
+        # Tk's Text class consumes Shift+Tab even in a read-only view.
+        # Keep its native bindings in editable fields (including literal tabs).
+        def previous_from_reader(event):
+            if event.widget.cget("state") == "disabled":
+                event.widget.tk_focusPrev().focus_set()
+                return "break"
+
+        box.bind("<<PrevWindow>>", previous_from_reader)
+        return box
 
     def button(self, parent, text, command, *, primary=False):
         return ttk.Button(parent, text=text, command=command,
@@ -250,10 +261,13 @@ class Desk:
         self.queue.bind("<Configure>", self._queue_resized)
 
     def _build_receipt(self):
+        from .practice_window import open_practice
+
         colors = self.colors
         main = tk.Frame(self.root, bg=colors["chrome"])
         main.pack(side="left", fill="both", expand=True, padx=24, pady=(22, 16))
         top = tk.Frame(main, bg=colors["chrome"])
+        ttk.Button(top, text="盲审复盘", command=lambda: open_practice(self)).pack(side="right", padx=(9, 0))
         top.pack(fill="x", pady=(0, 12))
         heading = tk.Frame(top, bg=colors["chrome"])
         heading.pack(side="left")
@@ -791,21 +805,49 @@ class Desk:
         if self.snapshot is None:
             return
         rid = self.snapshot["id"]
-        events = [
-            f"{datetime.fromtimestamp(event['time']):%Y-%m-%d %H:%M:%S}  ·  {event['actor']}  ·  "
-            f"{EVENTS.get(event['event'], event['event'])}"
-            for event in self.gate.audit(rid)
-        ]
-        report = "\n".join([f"请求 ID：{rid}", "", *(events or ["没有审计记录"])])
-        self._read_dialog("单条请求审计", "仅显示这一条请求的本机记录，从提交到处理，打开时取样。", report)
+        labels = {
+            "invalid_snapshot": "保存的请求格式无效",
+            "digest_mismatch": "请求摘要不匹配",
+            "binding_mismatch": "请求来源或操作范围不匹配",
+            "invalid_state": "请求状态无法识别",
+            "audit_mismatch": "审计事件缺失、顺序不符或角色不匹配",
+            "issue_mismatch": "模拟结果与请求不匹配",
+        }
+        try:
+            check = check_receipt(self.gate, rid)
+        except sqlite3.Error:
+            check = None
+        if check is None or check["status"] == "not_found":
+            summary = "本地核对：暂无法核对"
+        elif check["status"] == "ok":
+            summary = "本地核对：记录一致"
+        else:
+            reasons = "；".join(labels.get(code, "记录有异常") for code in check["problems"])
+            summary = f"本地核对：记录不一致。{reasons}"
+        lines = [f"请求 ID：{rid}", summary]
+        events = []
+        if check is not None and check["status"] != "not_found":
+            state = QUEUE_STATES.get(check["state"], "未知")
+            lines.append(f"落盘状态：{state}")
+            if check["issue"] is not None:
+                lines.append(f"模拟 Issue #{check['issue']}")
+            roles = {"operator": "本机操作员", "broker": "本机系统"}
+            for event in check["events"]:
+                name = EVENTS.get(event["event"], "未知事件")
+                role = roles.get(event["actor"], "请求来源")
+                events.append(f"{receipt_time_label(event['time'])}  ·  {role}  ·  {name}")
+        report = "\n".join(lines + [""] + (events or ["没有可显示的审计记录"]))
+        self._read_dialog("单条请求审计", "只核对本机记录，不验证身份或签名，也不能证明记录未被修改。", report)
 
     def audit_dialog(self):
         d = self.popup("执行记录与审计", "720x575")
         d.minsize(500, 450)
         p = tk.Frame(d, bg=self.colors["paper"])
         p.pack(fill="both", expand=True, padx=18, pady=13)
-        self.label(p, "执行记录与审计", size=20, weight="bold").pack(fill="x")
-        self.label(p, "列表按打开或刷新时排序；选中时显示最新回执。",
+        heading = tk.Frame(p, bg=self.colors["paper"])
+        heading.pack(fill="x")
+        self.label(heading, "执行记录与审计", size=20, weight="bold").pack(side="left")
+        self.label(p, "列表按打开或刷新时排序；选中时查看最新本机回执，不会修改请求。",
                    fg=self.colors["muted"]).pack(fill="x", pady=(2, 8))
         listing = tk.Frame(p, bg=self.colors["nav"])
         listing.pack(fill="x")
@@ -828,8 +870,24 @@ class Desk:
         def timestamp(value):
             return datetime.fromtimestamp(value).astimezone().isoformat(sep=" ", timespec="seconds")
 
+        def copy_id():
+            selected = tree.selection()
+            if not selected:
+                return
+            try:
+                self.root.clipboard_clear()
+                self.root.clipboard_append(selected[0])
+            except tk.TclError:
+                copy_button.configure(text="复制失败，点击重试")
+            else:
+                copy_button.configure(text="已复制请求 ID")
+
+        copy_button = self.button(heading, "复制请求 ID", copy_id)
+        copy_button.pack(side="right")
+
         def display():
             selected = tree.selection()
+            copy_button.configure(text="复制请求 ID", state="normal" if selected else "disabled")
             report = ["选择一条记录查看回执。" if tree.get_children() else "尚无请求记录。"]
             if selected:
                 receipt = self.gate.receipt(selected[0])
