@@ -102,7 +102,7 @@ def smoke(screenshots=None, scale=None):
             hidden = [(str(w), w.winfo_width(), w.winfo_height(), w.winfo_ismapped())
                       for w in expected_onscreen if w.winfo_width() <= 30 or not w.winfo_ismapped()]
             assert not hidden, hidden
-            assert desk.queue.winfo_height() >= 68
+            assert desk.queue.winfo_height() >= 68, (desk.queue.winfo_height(), root.winfo_geometry(), root.tk.call("tk", "scaling"))
             assert desk.clear_button.winfo_width() >= desk.clear_button.winfo_reqwidth()
             assert desk.search_entry.winfo_width() >= 80
             root.focus_force()
@@ -333,7 +333,7 @@ def smoke(screenshots=None, scale=None):
                 assert desk.snapshot["id"] == duplicate and desk.advice_heading.cget("text") == "建议拒绝"
                 assert desk.queue_query.get() == duplicate and desk.clear_button.winfo_ismapped()
                 assert desk.clear_button.winfo_width() >= desk.clear_button.winfo_reqwidth()
-                assert desk.queue.winfo_height() >= 68
+                assert desk.queue.winfo_height() >= 68, (desk.queue.winfo_height(), root.winfo_geometry(), root.tk.call("tk", "scaling"))
                 assert len(gate.issues()) == 1
                 root.geometry("1120x750+0+0")
                 root.update()

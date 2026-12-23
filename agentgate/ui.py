@@ -110,13 +110,13 @@ class Desk:
             s.map(name, background=[("disabled", colors["disabled"]), ("active", hover)],
                   foreground=[("disabled", colors["disabled_text"])])
         rail = "Rail.TButton"
-        s.configure(rail, font=(self.family, 10), padding=(9, 5), anchor="w",
+        s.configure(rail, font=(self.family, 10), padding=(9, 2), anchor="w",
                     background=colors["nav"], foreground=colors["nav_text"], bordercolor=colors["nav"],
                     lightcolor=colors["nav"], darkcolor=colors["nav"],
                     focuscolor=colors["brand"], focusthickness=2, relief="flat")
         s.map(rail, background=[("disabled", colors["nav"]), ("active", colors["choose"])],
               foreground=[("disabled", colors["nav_mute"]), ("active", "#FFFFFF")])
-        s.configure("Gate.TCombobox", padding=4, fieldbackground=colors["paper"],
+        s.configure("Gate.TCombobox", padding=2, fieldbackground=colors["paper"],
                     background=colors["tint"], foreground=colors["ink"], arrowcolor=colors["ink"],
                     bordercolor=colors["line"], lightcolor=colors["paper"], darkcolor=colors["paper"],
                     selectbackground=colors["selection"], selectforeground=colors["on_selection"])
@@ -143,7 +143,7 @@ class Desk:
         self.queue_font = font.Font(root=self.root, family=self.family, size=10)
         self.queue_width = 189
         self.queue_labels = {}
-        s.configure("Gate.TEntry", padding=7, fieldbackground=colors["paper"],
+        s.configure("Gate.TEntry", padding=(7, 3), fieldbackground=colors["paper"],
                     foreground=colors["ink"], bordercolor=colors["line"], insertcolor=colors["ink"])
         s.map("Gate.TEntry", bordercolor=[("focus", colors["focus"])])
 
@@ -198,25 +198,25 @@ class Desk:
         sidebar.pack(side="left", fill="y")
         sidebar.pack_propagate(False)
         brand = tk.Frame(sidebar, bg=colors["nav"])
-        brand.pack(fill="x", padx=18, pady=(15, 5))
+        brand.pack(fill="x", padx=18, pady=(10, 3))
         symbol = tk.Canvas(brand, width=31, height=31, bg=colors["nav"], highlightthickness=0)
         symbol.pack(side="left", padx=(0, 9))
         symbol.create_line(5, 6, 25, 6, 25, 26, 5, 26, 5, 6, fill=colors["brand"], width=2)
         symbol.create_line(9, 17, 14, 21, 21, 11, fill=colors["brand"], width=2)
         self.label(brand, "AgentGate", size=20, weight="bold", bg=colors["nav"], fg=colors["nav_text"]).pack(side="left")
         self.label(sidebar, "审批台  /  本地模拟", size=10, bg=colors["nav"], fg=colors["nav_mute"]).pack(fill="x", padx=20)
-        self.button(sidebar, "＋ 新建演示请求", self.compose).pack(fill="x", padx=17, pady=(14, 9))
+        self.button(sidebar, "＋ 新建演示请求", self.compose).pack(fill="x", padx=17, pady=(8, 5))
 
         bottom = tk.Frame(sidebar, bg=colors["nav"])
-        bottom.pack(side="bottom", fill="x", padx=17, pady=10)
-        tk.Frame(bottom, height=1, bg=colors["rail_scroll"]).pack(fill="x", pady=(0, 5))
+        bottom.pack(side="bottom", fill="x", padx=17, pady=5)
+        tk.Frame(bottom, height=1, bg=colors["rail_scroll"]).pack(fill="x", pady=(0, 3))
         self.request_audit_btn = ttk.Button(bottom, text="查看所选请求的审计", style="Rail.TButton",
                                             command=self.request_audit_dialog)
         self.request_audit_btn.pack(fill="x")
         for title, action in (("执行记录与审计", self.audit_dialog), ("模拟 Issue 库", self.issues_dialog),
                               ("设置 · 外观", self.settings)):
             ttk.Button(bottom, text=title, command=action, style="Rail.TButton").pack(fill="x")
-        self.label(bottom, "仅写入本机模拟数据库", size=9, bg=colors["nav"], fg=colors["nav_mute"]).pack(fill="x", pady=(9, 0))
+        self.label(bottom, "仅写入本机模拟数据库", size=9, bg=colors["nav"], fg=colors["nav_mute"]).pack(fill="x", pady=(5, 0))
 
         header = tk.Frame(sidebar, bg=colors["nav"])
         header.pack(fill="x", padx=18)
@@ -224,7 +224,7 @@ class Desk:
         self.counter = self.label(header, "0 待审", size=10, bg=colors["nav"], fg=colors["nav_mute"])
         self.counter.pack(side="right")
         search = tk.Frame(sidebar, bg=colors["nav"])
-        search.pack(fill="x", padx=17, pady=(6, 2))
+        search.pack(fill="x", padx=17, pady=(3, 2))
         self.label(search, "搜索标题 / ID · Ctrl+F", size=9, bg=colors["nav"], fg=colors["nav_mute"]).pack(anchor="w")
         query_row = tk.Frame(search, bg=colors["nav"])
         query_row.pack(fill="x")
@@ -249,9 +249,9 @@ class Desk:
         self.next_due.pack(side="left", fill="x", expand=True, padx=(0, 3))
         ttk.Button(nav, text="刷新 · F5", command=self.manual_refresh, style="Rail.TButton").pack(side="right", fill="x", expand=True)
         self.queue_hint = self.label(sidebar, "队列为空", bg=colors["nav"], fg=colors["nav_mute"], size=10)
-        self.queue_hint.pack(fill="x", padx=18, pady=(7, 0))
+        self.queue_hint.pack(fill="x", padx=18, pady=(4, 0))
         lst = tk.Frame(sidebar, bg=colors["nav"])
-        lst.pack(fill="both", expand=True, padx=(13, 10), pady=(6, 10))
+        lst.pack(fill="both", expand=True, padx=(13, 10), pady=(4, 5))
         self.queue = ttk.Treeview(lst, show="tree", height=9, style="Gate.Treeview",
                                   selectmode="browse", takefocus=True)
         self.queue.column("#0", minwidth=90, width=205, stretch=True)
