@@ -63,6 +63,15 @@ py -3 -m unittest discover -s tests -v
 py -3 -m agentgate --demo
 ```
 
-Use `python3` instead of `py -3` on Linux or macOS. The CLI demo uses a temporary database. Automated tests were run on Linux; the screenshot is from a Linux/Tk smoke test, not a Windows run.
+Use `python3` instead of `py -3` on Linux or macOS. The CLI demo uses a temporary database. [Desktop checks](.github/workflows/desktop-checks.yml) run unit tests and mock scenarios on Windows and Ubuntu with Python 3.10 and 3.13. On Python 3.13, CI also checks the Windows batch launcher in demo mode and runs Tk desktop smoke tests on both platforms. The screenshot is from Linux; CI does not cover every Windows display scale or physical desktop configuration.
+
+### Manual desktop acceptance check
+
+Use a fresh database (see the PowerShell example above), not your usual demo history. On Windows, start the batch launcher at your usual display scale and try these steps with synthetic data:
+
+1. Submit and approve a request. In **执行记录与审计**, verify the executed request has a matching mock issue number. A rejected request must not have one.
+2. Submit a request with the same agent, title and target but a changed body. Open **查看正文改动**, then change the selected request; the old comparison must not remain active.
+3. Let a request expire. Inspect its timeline using **查看所选请求的审计**, then use **复制为新请求**. Check that the expired original remains closed and the new request starts pending with a different ID.
+4. Resize the main window and try the queue, audit navigation and blind review. Report the first failing step, Windows version, Python version, display scale and window size; do not include real credentials or request bodies.
 
 Design references: [OWASP transaction authorization](https://cheatsheetseries.owasp.org/cheatsheets/Transaction_Authorization_Cheat_Sheet.html), [Clawvisor](https://github.com/clawvisor/clawvisor), [Infisical Agent Vault](https://github.com/infisical/agent-vault), and [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/).
