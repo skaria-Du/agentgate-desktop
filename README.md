@@ -71,7 +71,7 @@ Use a fresh database (see the PowerShell example above), not your usual demo his
 
 1. Submit and approve a request. In **执行记录与审计**, verify the executed request has a matching mock issue number. A rejected request must not have one.
 2. Submit a request with the same agent, title and target but a changed body. Open **查看正文改动**, then change the selected request; the old comparison must not remain active.
-3. Let a request expire. Inspect its timeline using **查看所选请求的审计**, then use **复制为新请求**. Check that the expired original remains closed and the new request starts pending with a different ID.
+3. Let a request expire. Inspect its timeline using **查看所选请求的审计**, then use **复制为新请求** to open a prefilled draft. Check the title and body. Canceling must not create a request or audit entry; reopen the draft and click **提交待审** to submit it. Verify that the expired original remains closed and the new request starts pending with a different ID.
 4. Resize the main window and try the queue, audit navigation and blind review. Report the first failing step, Windows version, Python version, display scale and window size; do not include real credentials or request bodies.
 
 Design references: [OWASP transaction authorization](https://cheatsheetseries.owasp.org/cheatsheets/Transaction_Authorization_Cheat_Sheet.html), [Clawvisor](https://github.com/clawvisor/clawvisor), [Infisical Agent Vault](https://github.com/infisical/agent-vault), and [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/).
