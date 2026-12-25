@@ -889,21 +889,28 @@ class Desk:
             selected = tree.selection()
             copy_button.configure(text="复制请求 ID", state="normal" if selected else "disabled")
             report = ["选择一条记录查看回执。" if tree.get_children() else "尚无请求记录。"]
-            if selected:
-                receipt = self.gate.receipt(selected[0])
-                report = [
-                    f"请求 ID：{receipt['id']}", f"发起者：{receipt['agent']}",
-                    f"目标：{receipt['repo']}", f"结果：{STATES[receipt['state']][0]}",
-                ]
-                if receipt["issue"] is not None:
-                    report.append(f"模拟 Issue #{receipt['issue']}")
-                report.extend(["", "请求时间线（本地时间）"])
-                report.extend(f"{timestamp(e['time'])} · {e['actor']} · {EVENTS.get(e['event'], e['event'])}"
-                              for e in receipt["events"])
             details.configure(state="normal")
             details.delete("1.0", "end")
-            details.insert("1.0", "\n".join(report))
-            details.configure(state="disabled")
+            try:
+                if selected:
+                    rid = selected[0]
+                    try:
+                        receipt = self.gate.receipt(rid)
+                    except (sqlite3.Error, GateError):
+                        report = [f"请求 ID：{rid}", "暂无法读取回执，请载入最新后重试。"]
+                    else:
+                        report = [
+                            f"请求 ID：{receipt['id']}", f"发起者：{receipt['agent']}",
+                            f"目标：{receipt['repo']}", f"结果：{STATES[receipt['state']][0]}",
+                        ]
+                        if receipt["issue"] is not None:
+                            report.append(f"模拟 Issue #{receipt['issue']}")
+                        report.extend(["", "请求时间线（本地时间）"])
+                        report.extend(f"{timestamp(e['time'])} · {e['actor']} · {EVENTS.get(e['event'], e['event'])}"
+                                      for e in receipt["events"])
+                details.insert("1.0", "\n".join(report))
+            finally:
+                details.configure(state="disabled")
 
         cursors = [None]
         high = None

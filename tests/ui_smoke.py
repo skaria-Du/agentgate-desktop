@@ -1,5 +1,6 @@
 """Exercise actual Tk widgets on an available display, outside headless unittest."""
 import argparse
+import sqlite3
 import tempfile
 import time
 import tkinter as tk
@@ -9,7 +10,7 @@ from unittest.mock import patch
 
 from agentgate.appearance import STYLES, get_theme
 from agentgate.api import call, start
-from agentgate.core import Gate, TTL
+from agentgate.core import Gate, GateError, TTL
 from agentgate.fixtures import payload
 from agentgate.ui import Desk
 
@@ -366,6 +367,31 @@ def smoke(screenshots=None, scale=None):
                     clear.assert_called_once_with()
                     put.assert_called_once_with(request)
                     assert copy_id.cget("text") == "已复制请求 ID"
+            # A read error must not leave the previous request's outcome beside the new ID.
+            before_failed_read = gate.audit()
+            before_failed_changes = gate.db.total_changes
+            for read_error in (sqlite3.OperationalError("database is locked"), GateError(404, "not_found")):
+                listing.selection_set(first)
+                root.update()
+                assert "模拟 Issue #1" in details.get("1.0", "end")
+                with patch.object(gate, "receipt", side_effect=read_error):
+                    listing.selection_set(rid)
+                    root.update()
+                    report = details.get("1.0", "end")
+                    assert rid in report and "暂无法读取回执" in report, report
+                    assert first not in report and "模拟 Issue" not in report and "已模拟执行" not in report, report
+                    assert details.cget("state") == "disabled" and not errors, errors
+                    copy_id = button(audit, "复制请求 ID")
+                    with patch.object(root, "clipboard_clear"), patch.object(root, "clipboard_append") as put:
+                        copy_id.invoke()
+                        put.assert_called_once_with(rid)
+                button(audit, "载入最新").invoke()
+                root.update()
+                report = details.get("1.0", "end")
+                assert listing.selection() == (rid,) and rid in report and "已过期" in report, report
+                assert "暂无法读取回执" not in report and "模拟 Issue" not in report, report
+            assert gate.audit() == before_failed_read and gate.db.total_changes == before_failed_changes
+            copy_id = button(audit, "复制请求 ID")
             with patch.object(root, "clipboard_clear", side_effect=tk.TclError("busy")):
                 copy_id.invoke()
                 assert copy_id.cget("text") == "复制失败，点击重试"
