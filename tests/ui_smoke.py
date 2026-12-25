@@ -503,22 +503,54 @@ def smoke(screenshots=None, scale=None):
                 old_id = gate.propose("mock-agent", payload(f"历史 {n}", "用于测试翻页"))["id"]
                 gate.decide(old_id, next(i["digest"] for i in gate.inbox() if i["id"] == old_id), False)
             before_paging = gate.audit()
-            desk.audit_dialog()
+            changes_before_paging = gate.db.total_changes
+
+            def failed_page():
+                return patch("agentgate.ui.history_page", side_effect=sqlite3.OperationalError("busy"))
+
+            with failed_page():
+                desk.audit_dialog()
             root.update()
             history = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel) and w.title() == "执行记录与审计")
             rows = next(w for w in children(history) if isinstance(w, ttk.Treeview))
+
+            def has_label(s):
+                return any(isinstance(w, tk.Label) and w.cget("text") == s for w in children(history))
+
+            assert not rows.get_children()
+            assert has_label("暂无法读取列表，请点击「载入最新」重试。")
+            assert all(button(history, s).instate(["disabled"]) for s in ("上一页", "下一页", "复制请求 ID"))
+            button(history, "载入最新").invoke()
+            root.update()
             page_one = rows.get_children()
-            assert len(page_one) == 25
+            assert len(page_one) == 25 and has_label("第 1 页")
+            selection = rows.selection()
+            with failed_page():
+                button(history, "下一页").invoke()
+            root.update()
+            assert has_label("列表未更新，保留当前页。请重试。") and has_label("第 1 页")
+            assert rows.get_children() == page_one and rows.selection() == selection
             assert button(history, "上一页").instate(["disabled"])
             button(history, "下一页").invoke()
             page_two = rows.get_children()
             assert page_two and not set(page_one).intersection(page_two)
+            assert has_label("第 2 页") and not has_label("列表未更新，保留当前页。请重试。")
+            with failed_page():
+                button(history, "载入最新").invoke()
+            root.update()
+            assert rows.get_children() == page_two and has_label("第 2 页")
+            assert button(history, "上一页").instate(["!disabled"])
             assert button(history, "下一页").instate(["disabled"])
             root.update()
             assert rows.selection() == (page_two[0],)
             with patch.object(root, "clipboard_clear"), patch.object(root, "clipboard_append") as put:
                 button(history, "复制请求 ID").invoke()
                 put.assert_called_once_with(page_two[0])
+            with failed_page():
+                button(history, "上一页").invoke()
+            root.update()
+            assert rows.get_children() == page_two and rows.selection() == (page_two[0],)
+            assert has_label("第 2 页") and has_label("列表未更新，保留当前页。请重试。")
             button(history, "上一页").invoke()
             root.update()
             assert rows.selection() == (page_one[0],)
@@ -526,6 +558,8 @@ def smoke(screenshots=None, scale=None):
                 button(history, "复制请求 ID").invoke()
                 put.assert_called_once_with(page_one[0])
             assert rows.get_children() == page_one and gate.audit() == before_paging and len(gate.issues()) == 2
+            assert has_label("第 1 页") and button(history, "上一页").instate(["disabled"])
+            assert gate.db.total_changes == changes_before_paging
             history.destroy()
             check_similar_titles(root, desk, gate, send)
             assert not errors, errors

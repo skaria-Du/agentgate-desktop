@@ -847,8 +847,9 @@ class Desk:
         heading = tk.Frame(p, bg=self.colors["paper"])
         heading.pack(fill="x")
         self.label(heading, "执行记录与审计", size=20, weight="bold").pack(side="left")
-        self.label(p, "列表按打开或刷新时排序；选中时查看最新本机回执，不会修改请求。",
-                   fg=self.colors["muted"]).pack(fill="x", pady=(2, 8))
+        normal_hint = "列表按打开或刷新时排序；选中时查看最新本机回执，不会修改请求。"
+        hint = self.label(p, normal_hint, fg=self.colors["muted"])
+        hint.pack(fill="x", pady=(2, 8))
         listing = tk.Frame(p, bg=self.colors["nav"])
         listing.pack(fill="x")
         tree = ttk.Treeview(listing, show="tree", style="Gate.Treeview", height=4,
@@ -916,12 +917,20 @@ class Desk:
         high = None
         current = None
 
-        def fill_page():
-            nonlocal high, current
+        def fill_page(target, anchor):
+            nonlocal cursors, high, current
             selected = tree.selection()
-            with self.gate.lock:
-                current = history_page(self.gate.db, high=high, before=cursors[-1])
-            high = current["high"]
+            try:
+                with self.gate.lock:
+                    page = history_page(self.gate.db, high=anchor, before=target[-1])
+            except sqlite3.Error:
+                notice = ("暂无法读取列表，请点击「载入最新」重试。" if current is None
+                          else "列表未更新，保留当前页。请重试。")
+                hint.configure(text=notice)
+                return
+            # Advance the page cursor only after the snapshot read succeeds.
+            cursors, high, current = target, page["high"], page
+            hint.configure(text=normal_hint)
             if rows := tree.get_children():
                 tree.delete(*rows)
             for event in current["items"]:
@@ -941,19 +950,14 @@ class Desk:
 
         def previous():
             if len(cursors) > 1:
-                cursors.pop()
-                fill_page()
+                fill_page(cursors[:-1], high)
 
         def later():
-            if current["next"] is not None:
-                cursors.append(current["next"])
-                fill_page()
+            if current is not None and current["next"] is not None:
+                fill_page([*cursors, current["next"]], high)
 
         def reload():
-            nonlocal high
-            cursors[:] = [None]
-            high = None
-            fill_page()
+            fill_page([None], None)
 
         prev_button = ttk.Button(footer, text="上一页", command=previous)
         prev_button.pack(side="left", padx=3)
@@ -961,7 +965,9 @@ class Desk:
         next_button.pack(side="left", padx=3)
         ttk.Button(footer, text="载入最新", command=reload).pack(side="left", padx=3)
         tree.bind("<<TreeviewSelect>>", lambda _event: display())
-        fill_page()
+        for w in (prev_button, next_button, copy_button, details):
+            w.configure(state="disabled")
+        reload()
         tree.focus_set()
 
     def issues_dialog(self):
