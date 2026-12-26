@@ -41,7 +41,7 @@ def open_practice(desk):
     desk.scroll_if_needed(text, card)
     text.tag_configure("title", font=(desk.family, 15, "bold"), spacing1=5, spacing3=8)
     text.tag_configure("note", font=(desk.family, 10), foreground=colors["muted"])
-    text.tag_configure("result", font=(desk.family, 12, "bold"), foreground=colors["accent"])
+    text.tag_configure("result", font=(desk.family, 12, "bold"), foreground=colors["ink"])
 
     def start(deck):
         answers = [None] * len(deck)

@@ -29,7 +29,8 @@ class ReviewViewTest(unittest.TestCase):
     def test_important_text_colors_meet_4_5_to_1(self):
         for style, P in PALETTES.items():
             pairs = [(P["ink"], P["paper"]), (P["muted"], P["paper"]),
-                     (P["muted"], P["tint"]), (P["nav_text"], P["nav"]),
+                     (P["muted"], P["tint"]), (P["ink"], P["tint"]),
+                     (P["nav_text"], P["nav"]),
                      (P["nav_mute"], P["nav"]), ("#FFFFFF", P["choose"]),
                      ("#FFFFFF", P["accent"]), (P["muted"], P["chrome"]),
                      (P["ink"], P["alt_hover"]), (P["danger"], P["danger_bg"])]

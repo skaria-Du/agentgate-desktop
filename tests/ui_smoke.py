@@ -237,6 +237,9 @@ def smoke(screenshots=None, scale=None):
             button(lab, "揭晓本轮").invoke()
             report = card.get("1.0", "end")
             assert first in report and "本次更严 1" in report and "到期未决 1" in report
+            assert card.tag_ranges("result")
+            assert card.tag_cget("result", "foreground") == desk.colors["ink"]
+            assert card.cget("background") == desk.colors["tint"]
             button(lab, "只练分歧 (1)").invoke()
             assert first_request["body"] in card.get("1.0", "end") and "原判" not in card.get("1.0", "end")
             button(lab, "退出练习").invoke()
