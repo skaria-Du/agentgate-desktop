@@ -38,6 +38,11 @@ jobs:
           py -3 --version
           cmd.exe /d /c ('"{0}\START_WINDOWS.bat" --demo < NUL' -f $env:GITHUB_WORKSPACE)
           exit $LASTEXITCODE
+      - name: Windows desktop smoke test
+        if: runner.os == 'Windows' && matrix.python == '3.13'
+        env:
+          PYTHONPATH: .
+        run: python tests/ui_smoke.py
       - name: Linux desktop smoke test
         if: runner.os == 'Linux' && matrix.python == '3.13'
         shell: bash
